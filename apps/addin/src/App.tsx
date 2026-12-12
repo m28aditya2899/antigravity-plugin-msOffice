@@ -861,37 +861,42 @@ export function App() {
                   onApplyProposal={async (prop) => {
                     const isRemote =
                       Boolean(prop.targetPeerId) && prop.targetPeerId !== selfPeerIdRef.current;
-                    if (isRemote && prop.targetPeerId) {
-                      const rpcId = crypto.randomUUID();
-                      const res = await new Promise<{ ok: boolean; error?: string }>((resolve) => {
-                        pendingRemoteCallsRef.current.set(rpcId, { resolve });
-                        bridge.sendWs({
-                          type: 'hub.execute_remote_proposal',
-                          rpcId,
-                          targetPeerId: prop.targetPeerId!,
-                          proposal: prop,
-                          applyMode,
+                    try {
+                      if (isRemote && prop.targetPeerId) {
+                        const rpcId = crypto.randomUUID();
+                        const res = await new Promise<{ ok: boolean; error?: string }>((resolve) => {
+                          pendingRemoteCallsRef.current.set(rpcId, { resolve });
+                          bridge.sendWs({
+                            type: 'hub.execute_remote_proposal',
+                            rpcId,
+                            targetPeerId: prop.targetPeerId!,
+                            proposal: prop,
+                            applyMode,
+                          });
                         });
-                      });
-                      if (!res.ok) {
-                        setMessages((prev) => [
-                          ...prev,
-                          {
-                            id: crypto.randomUUID(),
-                            role: 'system',
-                            text: res.error ?? t.app.applyLinkedError,
-                          },
-                        ]);
-                        return;
+                        if (!res.ok) {
+                          throw new Error(res.error ?? t.app.applyLinkedError);
+                        }
+                      } else {
+                        await adapterRef.current.applyProposal(prop, applyMode);
                       }
-                    } else {
-                      await adapterRef.current.applyProposal(prop, applyMode);
+                      setProposals((prev) =>
+                        prev.map((p) =>
+                          p.proposalId === prop.proposalId ? { ...p, status: 'applied' } : p,
+                        ),
+                      );
+                      void refreshSelectionLabel();
+                    } catch (err) {
+                      const errText = err instanceof Error ? err.message : String(err);
+                      setMessages((prev) => [
+                        ...prev,
+                        {
+                          id: crypto.randomUUID(),
+                          role: 'system',
+                          text: t.app.applyErrorPrefix(prop.summary, errText),
+                        },
+                      ]);
                     }
-                    setProposals((prev) =>
-                      prev.map((p) =>
-                        p.proposalId === prop.proposalId ? { ...p, status: 'applied' } : p,
-                      ),
-                    );
                   }}
                   onRejectProposal={(proposalId) => {
                     setProposals((prev) =>

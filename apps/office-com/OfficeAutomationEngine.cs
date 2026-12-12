@@ -555,15 +555,29 @@ namespace AntigravityOfficeCom
                 }
                 dynamic wb = app.ActiveWorkbook;
                 if (wb == null) return false;
-                for (int i = 0; i < lastExcelSnapshot.Count; i++)
+                bool prevAlerts = true;
+                bool prevScreen = true;
+                try { prevAlerts = (bool)app.DisplayAlerts; } catch { }
+                try { prevScreen = (bool)app.ScreenUpdating; } catch { }
+                try
                 {
-                    ExcelSnapshotItem item = lastExcelSnapshot[i];
-                    dynamic ws = ResolveExcelWorksheet(wb, item.SheetName, false);
-                    if (ws == null) continue;
-                    dynamic range = ws.Range[item.RangeAddress];
-                    range.Formula = item.FormulaMatrix;
+                    try { app.DisplayAlerts = false; } catch { }
+                    try { app.ScreenUpdating = false; } catch { }
+                    for (int i = 0; i < lastExcelSnapshot.Count; i++)
+                    {
+                        ExcelSnapshotItem item = lastExcelSnapshot[i];
+                        dynamic ws = ResolveExcelWorksheet(wb, item.SheetName, false);
+                        if (ws == null) continue;
+                        dynamic range = ws.Range[item.RangeAddress];
+                        range.Formula = item.FormulaMatrix;
+                    }
+                    return true;
                 }
-                return true;
+                finally
+                {
+                    try { app.DisplayAlerts = prevAlerts; } catch { }
+                    try { app.ScreenUpdating = prevScreen; } catch { }
+                }
             }
 
             if (lastPptSnapshot.Count == 0)
@@ -624,6 +638,17 @@ namespace AntigravityOfficeCom
 
             bool prevTrack = false;
             bool toggledTrack = false;
+            int prevWordAlerts = -1;
+            try
+            {
+                prevWordAlerts = Convert.ToInt32(app.DisplayAlerts);
+                // wdAlertsNone = 0
+                app.DisplayAlerts = 0;
+            }
+            catch
+            {
+            }
+
             if (effectiveMode == "track_changes")
             {
                 try
@@ -744,6 +769,10 @@ namespace AntigravityOfficeCom
                 {
                     try { doc.TrackRevisions = prevTrack; } catch { }
                 }
+                if (prevWordAlerts != -1)
+                {
+                    try { app.DisplayAlerts = prevWordAlerts; } catch { }
+                }
             }
         }
 
@@ -782,6 +811,49 @@ namespace AntigravityOfficeCom
                 throw new InvalidOperationException("No active Excel workbook is open.");
             }
 
+            bool prevAlerts = true;
+            bool prevScreen = true;
+            try { prevAlerts = (bool)app.DisplayAlerts; } catch { }
+            try { prevScreen = (bool)app.ScreenUpdating; } catch { }
+            try
+            {
+                try { app.DisplayAlerts = false; } catch { }
+                try { app.ScreenUpdating = false; } catch { }
+                ApplyExcelProposalCore(applicationObj, app, wb, actionType, payload);
+            }
+            finally
+            {
+                try { app.DisplayAlerts = prevAlerts; } catch { }
+                try { app.ScreenUpdating = prevScreen; } catch { }
+            }
+        }
+
+        private static bool MatrixContainsFormula(ArrayList rows)
+        {
+            if (rows == null) return false;
+            for (int r = 0; r < rows.Count; r++)
+            {
+                ArrayList row = rows[r] as ArrayList;
+                if (row == null) continue;
+                for (int c = 0; c < row.Count; c++)
+                {
+                    string s = row[c] as string;
+                    if (!string.IsNullOrEmpty(s) && s.StartsWith("=", StringComparison.Ordinal))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static void ApplyExcelProposalCore(
+            object applicationObj,
+            dynamic app,
+            dynamic wb,
+            string actionType,
+            Dictionary<string, object> payload)
+        {
             if (actionType == "excel_manage_sheet")
             {
                 string op = GetString(payload, "operation", "");
@@ -823,9 +895,7 @@ namespace AntigravityOfficeCom
                     dynamic ws = ResolveExcelWorksheet(wb, sheetName, false);
                     if (ws != null)
                     {
-                        bool prevAlerts = (bool)app.DisplayAlerts;
-                        app.DisplayAlerts = false;
-                        try { ws.Delete(); } finally { app.DisplayAlerts = prevAlerts; }
+                        ws.Delete();
                     }
                 }
                 else if (op == "freeze")
@@ -840,9 +910,8 @@ namespace AntigravityOfficeCom
                         targetSheet.Activate();
                         dynamic win = app.ActiveWindow;
                         win.FreezePanes = false;
-                        int r = Math.Max(1, freezeRows + 1);
-                        int c = Math.Max(1, freezeCols + 1);
-                        targetSheet.Cells[r, c].Select();
+                        win.SplitRow = freezeRows;
+                        win.SplitColumn = freezeCols;
                         win.FreezePanes = true;
                     }
                     catch
@@ -876,12 +945,22 @@ namespace AntigravityOfficeCom
             if (actionType == "excel_create_chart")
             {
                 string sheetName = GetString(payload, "sheetName", "");
-                string dataRange = StripSheetPrefix(GetString(payload, "dataRange", "A1:B5"));
+                string rawDataRange = GetString(payload, "dataRange", "A1:B5");
+                string dataSheetName = "";
+                int bangIdx = rawDataRange.IndexOf('!');
+                if (bangIdx > 0)
+                {
+                    dataSheetName = rawDataRange.Substring(0, bangIdx).Trim('\'');
+                }
+                string dataRange = StripSheetPrefix(rawDataRange);
                 string chartTypeName = GetString(payload, "chartType", "ColumnClustered");
                 string title = GetString(payload, "title", "");
                 string posCell = StripSheetPrefix(GetString(payload, "positionCell", ""));
 
                 dynamic ws = ResolveExcelWorksheet(wb, sheetName, false) ?? wb.ActiveSheet;
+                dynamic dataWs = !string.IsNullOrEmpty(dataSheetName)
+                    ? (ResolveExcelWorksheet(wb, dataSheetName, false) ?? ws)
+                    : ws;
                 ws.Activate();
                 double left = 260;
                 double top = 20;
@@ -900,7 +979,7 @@ namespace AntigravityOfficeCom
 
                 dynamic chartObj = ws.ChartObjects().Add(left, top, 420, 260);
                 dynamic chart = chartObj.Chart;
-                chart.SetSourceData(ws.Range[dataRange]);
+                chart.SetSourceData(dataWs.Range[dataRange]);
                 try { chart.ChartType = MapExcelChartType(chartTypeName); } catch { }
                 if (!string.IsNullOrEmpty(title))
                 {
@@ -1029,13 +1108,26 @@ namespace AntigravityOfficeCom
 
                 string cleanAddr = StripSheetPrefix(GetString(w, "rangeAddress", "A1"));
                 dynamic range = GetResizedExcelRange(ws, cleanAddr, w);
+                bool willMerge = GetBool(w, "merge", false);
+                if (willMerge)
+                {
+                    try { range.UnMerge(); } catch { }
+                }
 
                 if (w.ContainsKey("values") && w["values"] is ArrayList)
                 {
-                    object[,] valGrid = ToObjectGrid((ArrayList)w["values"]);
+                    ArrayList valRows = (ArrayList)w["values"];
+                    object[,] valGrid = ToObjectGrid(valRows);
                     if (valGrid != null)
                     {
-                        range.Value2 = valGrid;
+                        if (MatrixContainsFormula(valRows))
+                        {
+                            range.Formula = valGrid;
+                        }
+                        else
+                        {
+                            range.Value2 = valGrid;
+                        }
                     }
                 }
                 if (w.ContainsKey("formulas") && w["formulas"] is ArrayList)
@@ -1046,12 +1138,19 @@ namespace AntigravityOfficeCom
                         range.Formula = formGrid;
                     }
                 }
-                if (w.ContainsKey("numberFormat") && w["numberFormat"] is ArrayList)
+                if (w.ContainsKey("numberFormat"))
                 {
-                    object[,] nfGrid = ToObjectGrid((ArrayList)w["numberFormat"]);
-                    if (nfGrid != null)
+                    if (w["numberFormat"] is ArrayList)
                     {
-                        range.NumberFormat = nfGrid;
+                        object[,] nfGrid = ToObjectGrid((ArrayList)w["numberFormat"]);
+                        if (nfGrid != null)
+                        {
+                            range.NumberFormat = nfGrid;
+                        }
+                    }
+                    else if (w["numberFormat"] is string)
+                    {
+                        try { range.NumberFormat = (string)w["numberFormat"]; } catch { }
                     }
                 }
                 if (w.ContainsKey("bold") && w["bold"] != null)
@@ -1143,96 +1242,117 @@ namespace AntigravityOfficeCom
                 throw new InvalidOperationException("No active PowerPoint presentation is open.");
             }
 
-            dynamic slides = pres.Slides;
-            ArrayList edits = payload.ContainsKey("slides") ? payload["slides"] as ArrayList : null;
-
-            if (actionType == "ppt_create_slide")
+            int prevPptAlerts = -1;
+            try
             {
-                int itemCount = edits != null ? edits.Count : 0;
-                if (itemCount == 0)
+                prevPptAlerts = Convert.ToInt32(app.DisplayAlerts);
+                // ppAlertsNone = 1
+                app.DisplayAlerts = 1;
+            }
+            catch
+            {
+            }
+
+            try
+            {
+                dynamic slides = pres.Slides;
+                ArrayList edits = payload.ContainsKey("slides") ? payload["slides"] as ArrayList : null;
+
+                if (actionType == "ppt_create_slide")
                 {
-                    // ppLayoutText = 2
-                    slides.Add((int)slides.Count + 1, 2);
-                    return;
-                }
-                for (int i = 0; i < itemCount; i++)
-                {
-                    Dictionary<string, object> edit = edits[i] as Dictionary<string, object>;
-                    // ppLayoutText = 2
-                    dynamic newSlide = slides.Add((int)slides.Count + 1, 2);
-                    if (edit != null)
+                    int itemCount = edits != null ? edits.Count : 0;
+                    if (itemCount == 0)
                     {
-                        ApplyFullSlideEdit(newSlide, edit);
+                        // ppLayoutText = 2
+                        slides.Add((int)slides.Count + 1, 2);
+                        return;
                     }
-                }
-                return;
-            }
-
-            if (actionType == "ppt_delete_slide")
-            {
-                int targetIdx = GetInt(payload, "slideIndex", 0);
-                if (targetIdx <= 0 && edits != null && edits.Count > 0)
-                {
-                    Dictionary<string, object> first = edits[0] as Dictionary<string, object>;
-                    if (first != null) targetIdx = GetInt(first, "slideIndex", 1);
-                }
-                if (targetIdx >= 1 && targetIdx <= (int)slides.Count)
-                {
-                    slides[targetIdx].Delete();
-                }
-                return;
-            }
-
-            if (actionType == "ppt_add_shapes")
-            {
-                int targetIdx = GetInt(payload, "slideIndex", 1);
-                if (targetIdx >= 1 && targetIdx <= (int)slides.Count)
-                {
-                    ApplyFullSlideEdit(slides[targetIdx], payload);
-                }
-                return;
-            }
-
-            if (actionType == "ppt_update_notes")
-            {
-                int targetIdx = GetInt(payload, "slideIndex", 1);
-                string notes = GetString(payload, "notes", "");
-                if (targetIdx >= 1 && targetIdx <= (int)slides.Count)
-                {
-                    dynamic slide = slides[targetIdx];
-                    try
+                    for (int i = 0; i < itemCount; i++)
                     {
-                        dynamic notesPage = slide.NotesPage;
-                        int count = (int)notesPage.Shapes.Placeholders.Count;
-                        for (int j = 1; j <= count; j++)
+                        Dictionary<string, object> edit = edits[i] as Dictionary<string, object>;
+                        // ppLayoutText = 2
+                        dynamic newSlide = slides.Add((int)slides.Count + 1, 2);
+                        if (edit != null)
                         {
-                            dynamic ph = notesPage.Shapes.Placeholders[j];
-                            // ppPlaceholderBody = 2
-                            if ((int)ph.PlaceholderFormat.Type == 2)
-                            {
-                                ph.TextFrame.TextRange.Text = notes;
-                                break;
-                            }
+                            ApplyFullSlideEdit(newSlide, edit);
                         }
                     }
-                    catch
+                    return;
+                }
+
+                if (actionType == "ppt_delete_slide")
+                {
+                    int targetIdx = GetInt(payload, "slideIndex", 0);
+                    if (targetIdx <= 0 && edits != null && edits.Count > 0)
                     {
+                        Dictionary<string, object> first = edits[0] as Dictionary<string, object>;
+                        if (first != null) targetIdx = GetInt(first, "slideIndex", 1);
+                    }
+                    if (targetIdx >= 1 && targetIdx <= (int)slides.Count)
+                    {
+                        slides[targetIdx].Delete();
+                    }
+                    return;
+                }
+
+                if (actionType == "ppt_add_shapes")
+                {
+                    int targetIdx = GetInt(payload, "slideIndex", 1);
+                    if (targetIdx >= 1 && targetIdx <= (int)slides.Count)
+                    {
+                        ApplyFullSlideEdit(slides[targetIdx], payload);
+                    }
+                    return;
+                }
+
+                if (actionType == "ppt_update_notes")
+                {
+                    int targetIdx = GetInt(payload, "slideIndex", 1);
+                    string notes = GetString(payload, "notes", "");
+                    if (targetIdx >= 1 && targetIdx <= (int)slides.Count)
+                    {
+                        dynamic slide = slides[targetIdx];
+                        try
+                        {
+                            dynamic notesPage = slide.NotesPage;
+                            int count = (int)notesPage.Shapes.Placeholders.Count;
+                            for (int j = 1; j <= count; j++)
+                            {
+                                dynamic ph = notesPage.Shapes.Placeholders[j];
+                                // ppPlaceholderBody = 2
+                                if ((int)ph.PlaceholderFormat.Type == 2)
+                                {
+                                    ph.TextFrame.TextRange.Text = notes;
+                                    break;
+                                }
+                            }
+                        }
+                        catch
+                        {
+                        }
+                    }
+                    return;
+                }
+
+                if (edits != null)
+                {
+                    for (int i = 0; i < edits.Count; i++)
+                    {
+                        Dictionary<string, object> edit = edits[i] as Dictionary<string, object>;
+                        if (edit == null) continue;
+                        int slideIndex = GetInt(edit, "slideIndex", 1);
+                        if (slideIndex >= 1 && slideIndex <= (int)slides.Count)
+                        {
+                            ApplyFullSlideEdit(slides[slideIndex], edit);
+                        }
                     }
                 }
-                return;
             }
-
-            if (edits != null)
+            finally
             {
-                for (int i = 0; i < edits.Count; i++)
+                if (prevPptAlerts != -1)
                 {
-                    Dictionary<string, object> edit = edits[i] as Dictionary<string, object>;
-                    if (edit == null) continue;
-                    int slideIndex = GetInt(edit, "slideIndex", 1);
-                    if (slideIndex >= 1 && slideIndex <= (int)slides.Count)
-                    {
-                        ApplyFullSlideEdit(slides[slideIndex], edit);
-                    }
+                    try { app.DisplayAlerts = prevPptAlerts; } catch { }
                 }
             }
         }
