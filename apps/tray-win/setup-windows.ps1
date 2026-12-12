@@ -12,7 +12,7 @@ Write-Host '=== Antigravity for Microsoft Office (Windows Setup) ===' -Foregroun
 
 # 0. Hentikan Tray & Bridge lama jika sedang berjalan agar cert & dist terbaru langsung terpakai
 try {
-  Get-Process -Name 'AntigravityOfficeTray' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  Get-Process -Name 'AntigravityOffice','AntigravityOfficeTray' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   $trayProcs = Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
     Where-Object { $_.CommandLine -like '*AntigravityOfficeTray.ps1*' }
   foreach ($tp in $trayProcs) {
@@ -159,14 +159,14 @@ Set-ItemProperty -Path $devRegRoot -Name $targetManifest -Value $targetManifest 
 
 Write-Host "Manifest Office terdaftar di WEF\Developer: $targetManifest" -ForegroundColor Green
 
-# 4. Bangun AntigravityOfficeTray.exe (GUI murni tanpa console/shell) & buat Start Menu Shortcut
-$trayExe = Join-Path $PSScriptRoot 'AntigravityOfficeTray.exe'
+# 4. Bangun AntigravityOffice.exe (GUI murni tanpa console/shell) & buat Start Menu Shortcut
+$trayExe = Join-Path $PSScriptRoot 'AntigravityOffice.exe'
 $buildTrayScript = Join-Path $PSScriptRoot 'build-tray.ps1'
 if (Test-Path $buildTrayScript) {
   & $buildTrayScript -RootDir $RootDir
 }
 if (-not (Test-Path $trayExe)) {
-  throw "Aplikasi GUI Tray tidak ditemukan setelah build: $trayExe"
+  throw "Aplikasi GUI tidak ditemukan setelah build: $trayExe"
 }
 
 try {
@@ -179,7 +179,7 @@ try {
   $lnk.Arguments = "--root `"$RootDir`" --port $Port"
   $lnk.WorkingDirectory = $RootDir
   $lnk.IconLocation = "$trayExe,0"
-  $lnk.Description = 'Kontrol Engine Antigravity for Microsoft Office'
+  $lnk.Description = 'Kontrol Layanan Antigravity for Microsoft Office'
   $lnk.Save()
   Write-Host "Shortcut Start Menu dibuat: $shortcutPath" -ForegroundColor Green
 } catch {
@@ -189,9 +189,10 @@ try {
 if ($EnableAutoStart) {
   $runRegPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
   New-Item -Path $runRegPath -Force | Out-Null
+  Remove-ItemProperty -Path $runRegPath -Name 'AntigravityOfficeTray' -ErrorAction SilentlyContinue
   $runCmd = "`"$trayExe`" --root `"$RootDir`" --port $Port --minimized"
-  Set-ItemProperty -Path $runRegPath -Name 'AntigravityOfficeTray' -Value $runCmd -Type String
-  Write-Host 'Auto-Start Windows untuk Antigravity Office Tray GUI diaktifkan (tanpa jendela shell).' -ForegroundColor Green
+  Set-ItemProperty -Path $runRegPath -Name 'AntigravityOffice' -Value $runCmd -Type String
+  Write-Host 'Auto-Start Windows untuk AntigravityOffice.exe diaktifkan (tanpa jendela shell).' -ForegroundColor Green
 }
 
 # 5. Cek sesi login langganan Google via agy usage --json

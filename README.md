@@ -25,7 +25,7 @@
   - **PowerPoint**: buat slide baru, edit judul & isi banyak slide sekaligus, atur *speaker notes*, reorder, dan tambah/hapus shape.
 - **Direct Apply + Preview Diff + Rollback** — Mendukung eksekusi langsung (*Direct Apply*) atau peninjauan perubahan (*Preview Diff*), lengkap dengan tombol **Undo / Rollback** 1 klik.
 - **Cross-Office Hub (Lintas File)** — Hubungkan file Excel, Word, dan PowerPoint yang sedang terbuka secara *real-time*. Misalnya: analisis data dari workbook Excel untuk langsung menulis laporan di Word atau menyusun deck presentasi di PowerPoint, dengan banner aktivitas live pada file tujuan.
-- **Aplikasi Control Panel GUI & System Tray Native (`AntigravityOfficeTray.exe`)**:
+- **Aplikasi Desktop GUI & System Tray Native (`AntigravityOffice.exe`)**:
   - Tampilan **Windows 11 Dark Fluent** modern dengan bahasa umum yang ramah pengguna.
   - Berjalan senyap di System Tray dan saat **Windows Startup tanpa memunculkan jendela CMD/terminal**.
   - Alur **Login Akun Google** & **Ganti/Keluar Akun** berjalan penuh di dalam aplikasi GUI dan browser, diakhiri halaman konfirmasi `https://localhost:3791/auth-success`.
@@ -37,7 +37,7 @@ flowchart LR
   Office["Word / Excel / PowerPoint<br/>(Office.js Task Pane)"] <-->|"WSS / HTTPS (127.0.0.1:3791)<br/>Origin + Pairing Token"| Bridge["Local Bridge Server<br/>(@antigravity-office/bridge)"]
   Bridge <-->|"Cross-Office Hub<br/>Context & Remote Actions"| Hub["OfficeHub<br/>(Live Peer Sync)"]
   Bridge <-->|"JSON-RPC 2.0 stdio<br/>(Office-Only Sandbox)"| Agy["Google Antigravity CLI<br/>(agy acp)"]
-  Tray["AntigravityOfficeTray.exe<br/>(WinForms GUI + System Tray)"] -->|"Kelola Siklus Hidup<br/>(CreateNoWindow)"| Bridge
+  Tray["AntigravityOffice.exe<br/>(WinForms GUI + System Tray)"] -->|"Kelola Siklus Hidup<br/>(CreateNoWindow)"| Bridge
 ```
 
 ## Prasyarat
@@ -60,7 +60,7 @@ Skrip [`install-antigravity-office.bat`](install-antigravity-office.bat) akan ot
 2. Memasang dependensi workspace (`npm install`) dan membangun paket (`npm run build`).
 3. Menyiapkan sertifikat HTTPS lokal 2-tier terpercaya (`Antigravity Office Local CA`) di Windows `CurrentUser\Root` agar WebView2 Office menerima `https://localhost:3791`.
 4. Mendaftarkan manifest Add-in Multi-Host di `HKCU:\Software\Microsoft\Office\16.0\WEF\Developer` tanpa memerlukan hak Administrator.
-5. Mengompilasi [`AntigravityOfficeTray.exe`](apps/tray-win/AntigravityOfficeTray.cs), membuat shortcut Start Menu **`Antigravity for Office`**, mengaktifkan *Auto-Start* senyap di System Tray, dan menjalankannya di latar belakang.
+5. Mengompilasi [`AntigravityOffice.exe`](apps/tray-win/AntigravityOffice.cs), membuat shortcut Start Menu **`Antigravity for Office`**, mengaktifkan *Auto-Start* senyap di System Tray, dan menjalankannya di latar belakang.
 
 ## Cara Menggunakan
 
@@ -99,7 +99,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\apps\tray-win\build-tray.p
 | [`packages/shared`](packages/shared) | Tipe protokol WebSocket/REST, skema aksi Office & Cross-Office Hub, serta sanitasi XML anti-*prompt-injection*. |
 | [`apps/bridge`](apps/bridge) | Server HTTPS/WSS lokal (`127.0.0.1:3791` & `::1`), klien JSON-RPC `agy acp`, `OfficeHub`, `SnapshotStore`, dan halaman `/auth-success`. |
 | [`apps/addin`](apps/addin) | Antarmuka Task Pane Office (React 19 + Vite), manifest Multi-Host (`manifest.xml`), aset ikon, serta adapter `Excel.run`, `Word.run`, dan `PowerPoint.run`. |
-| [`apps/tray-win`](apps/tray-win) | Aplikasi GUI & System Tray native Windows (`AntigravityOfficeTray.cs`), builder `build-tray.ps1`, installer `setup-windows.ps1`, dan skrip Inno Setup `installer.iss`. |
+| [`apps/tray-win`](apps/tray-win) | Aplikasi GUI & System Tray native Windows (`AntigravityOffice.cs`), builder `build-tray.ps1`, installer `setup-windows.ps1`, dan skrip Inno Setup `installer.iss`. |
 | [`PRD.md`](PRD.md) | Dokumen spesifikasi produk & arsitektur lengkap. |
 | [`CHANGELOG.md`](CHANGELOG.md) | Catatan perubahan tiap rilis. |
 

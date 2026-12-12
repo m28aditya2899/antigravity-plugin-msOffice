@@ -12,7 +12,7 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-namespace AntigravityOfficeTrayApp
+namespace AntigravityOfficeApp
 {
     internal static class GdiHelpers
     {
@@ -1375,10 +1375,10 @@ namespace AntigravityOfficeTrayApp
         [DllImport("user32.dll")]
         private static extern bool SetProcessDPIAware();
 
-        private const string MutexName = "Local\\AntigravityOfficeTray_Mutex";
-        private const string ShowEventName = "Local\\AntigravityOfficeTray_ShowGuiEvent";
+        private const string MutexName = "Local\\AntigravityOffice_Mutex";
+        private const string ShowEventName = "Local\\AntigravityOffice_ShowGuiEvent";
         private const string RunRegPath = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-        private const string RunRegName = "AntigravityOfficeTray";
+        private const string RunRegName = "AntigravityOffice";
 
         private readonly string rootDir;
         private readonly int port;
@@ -2536,6 +2536,7 @@ namespace AntigravityOfficeTrayApp
                     {
                         key.DeleteValue(RunRegName, false);
                     }
+                    key.DeleteValue("AntigravityOfficeTray", false);
                 }
             }
             catch (Exception ex)

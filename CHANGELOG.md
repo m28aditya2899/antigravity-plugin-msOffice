@@ -15,7 +15,7 @@ Format mengacu pada [Keep a Changelog](https://keepachangelog.com/id/1.0.0/) dan
 - **Mode Eksekusi Fleksibel**: Mendukung **Direct Apply** (default), **Preview Diff**, serta **1-klik Rollback** lewat `SnapshotStore`.
 - **Cross-Office Hub** (`apps/bridge/src/hub.ts`): Menghubungkan beberapa file Word/Excel/PowerPoint yang terbuka secara *real-time*, menampilkan nama file asli, membaca konteks antar file, mengeksekusi aksi lintas file, dan menampilkan banner aktivitas live di panel tujuan.
 - **Sesi Langganan Google Resmi (`agy` CLI)**: Integrasi protokol JSON-RPC `agy acp --stdio --sandbox --include-default-customizations=false` (Office-Only Sandbox) dengan deteksi model, *reasoning effort*, kuota akun, dan tanpa API Key terpisah.
-- **Native Windows GUI & System Tray** (`apps/tray-win/AntigravityOfficeTray.cs`):
+- **Native Windows GUI & System Tray** (`apps/tray-win/AntigravityOffice.cs`):
   - Aplikasi Control Panel bertema gelap Windows 11 tanpa jendela shell/CMD saat Windows login maupun saat login akun Google.
   - Menu System Tray gelap untuk menyalakan/mematikan layanan, muat ulang, toggle Auto-Start, dan keluar sepenuhnya.
   - Halaman konfirmasi login browser `GET /auth-success` bertema Antigravity pada Bridge lokal.

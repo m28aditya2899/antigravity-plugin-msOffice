@@ -2,7 +2,7 @@
 #define MyAppName "Antigravity for Microsoft Office"
 #define MyAppVersion "1.0.0"
 #define MyAppPublisher "Antigravity Office"
-#define MyAppExeName "AntigravityOfficeTray.exe"
+#define MyAppExeName "AntigravityOffice.exe"
 
 [Setup]
 AppId={{E6A3C742-9C8B-4A3E-942C-6F357E1B1001}
@@ -34,12 +34,12 @@ Source: "..\..\apps\bridge\package.json"; DestDir: "{app}\apps\bridge"; Flags: i
 Source: "..\..\apps\addin\dist\*"; DestDir: "{app}\apps\addin\dist"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\apps\addin\manifest.xml"; DestDir: "{app}\apps\addin"; Flags: ignoreversion
 Source: "*.ps1"; DestDir: "{app}\apps\tray-win"; Flags: ignoreversion
-Source: "AntigravityOfficeTray.exe"; DestDir: "{app}\apps\tray-win"; Flags: ignoreversion
+Source: "AntigravityOffice.exe"; DestDir: "{app}\apps\tray-win"; Flags: ignoreversion
 Source: "antigravity-office.ico"; DestDir: "{app}\apps\tray-win"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\Antigravity for Office"; Filename: "{app}\apps\tray-win\AntigravityOfficeTray.exe"; Parameters: "--root ""{app}"" --port 3791"; IconFilename: "{app}\apps\tray-win\antigravity-office.ico"
-Name: "{userstartup}\Antigravity Office Tray"; Filename: "{app}\apps\tray-win\AntigravityOfficeTray.exe"; Parameters: "--root ""{app}"" --port 3791 --minimized"; IconFilename: "{app}\apps\tray-win\antigravity-office.ico"; Tasks: autostart
+Name: "{group}\Antigravity for Office"; Filename: "{app}\apps\tray-win\AntigravityOffice.exe"; Parameters: "--root ""{app}"" --port 3791"; IconFilename: "{app}\apps\tray-win\antigravity-office.ico"
+Name: "{userstartup}\Antigravity Office"; Filename: "{app}\apps\tray-win\AntigravityOffice.exe"; Parameters: "--root ""{app}"" --port 3791 --minimized"; IconFilename: "{app}\apps\tray-win\antigravity-office.ico"; Tasks: autostart
 
 [Run]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\apps\tray-win\setup-windows.ps1"" -RootDir ""{app}"" -StartTray"; Flags: runhidden waituntilterminated; StatusMsg: "Menyiapkan sertifikat HTTPS lokal & mendaftarkan Add-in Office..."

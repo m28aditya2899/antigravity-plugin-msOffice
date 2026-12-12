@@ -39,6 +39,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Compile AntigravityOfficeTray.exe
+      - name: Compile AntigravityOffice.exe
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File .\apps\tray-win\build-tray.ps1

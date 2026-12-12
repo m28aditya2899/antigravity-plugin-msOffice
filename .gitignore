@@ -10,6 +10,7 @@ coverage/
 *.tsbuildinfo
 Output/
 manifest-local.xml
+apps/tray-win/AntigravityOffice.exe
 apps/tray-win/AntigravityOfficeTray.exe
 apps/tray-win/antigravity-office.ico
 .DS_Store

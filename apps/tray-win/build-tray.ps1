@@ -7,8 +7,8 @@ $ErrorActionPreference = 'Stop'
 $trayDir = $PSScriptRoot
 $assetDir = Join-Path $RootDir 'apps\addin\public\assets'
 $icoPath = Join-Path $trayDir 'antigravity-office.ico'
-$csPath = Join-Path $trayDir 'AntigravityOfficeTray.cs'
-$exePath = Join-Path $trayDir 'AntigravityOfficeTray.exe'
+$csPath = Join-Path $trayDir 'AntigravityOffice.cs'
+$exePath = Join-Path $trayDir 'AntigravityOffice.exe'
 
 if (-not (Test-Path $csPath)) {
   throw "Sumber C# tidak ditemukan: $csPath"
@@ -95,7 +95,7 @@ if ($compileOutput) {
   $compileOutput | ForEach-Object { Write-Host $_ }
 }
 if ($exitCode -ne 0) {
-  throw "Kompilasi AntigravityOfficeTray.exe gagal dengan kode keluar $exitCode."
+  throw "Kompilasi AntigravityOffice.exe gagal dengan kode keluar $exitCode."
 }
 
-Write-Host "Berhasil membangun GUI Tray: $exePath" -ForegroundColor Green
+Write-Host "Berhasil membangun aplikasi: $exePath" -ForegroundColor Green
