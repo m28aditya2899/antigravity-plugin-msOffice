@@ -1,0 +1,16 @@
+node_modules/
+dist/
+coverage/
+.env
+*.log
+*.pem
+*.key
+*.crt
+*.pfx
+*.tsbuildinfo
+Output/
+manifest-local.xml
+apps/tray-win/AntigravityOfficeTray.exe
+apps/tray-win/antigravity-office.ico
+.DS_Store
+Thumbs.db

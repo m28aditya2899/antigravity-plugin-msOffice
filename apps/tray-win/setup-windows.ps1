@@ -1,0 +1,225 @@
+param(
+  [string]$RootDir = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
+  [int]$Port = 3791,
+  [switch]$StartTray,
+  [switch]$EnableAutoStart,
+  [switch]$ForceCert
+)
+
+$ErrorActionPreference = 'Stop'
+
+Write-Host '=== Antigravity for Microsoft Office (Windows Setup) ===' -ForegroundColor Cyan
+
+# 0. Hentikan Tray & Bridge lama jika sedang berjalan agar cert & dist terbaru langsung terpakai
+try {
+  Get-Process -Name 'AntigravityOfficeTray' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  $trayProcs = Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -like '*AntigravityOfficeTray.ps1*' }
+  foreach ($tp in $trayProcs) {
+    Stop-Process -Id $tp.ProcessId -Force -ErrorAction SilentlyContinue
+  }
+  $listeners = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
+  foreach ($l in $listeners) {
+    if ($l.OwningProcess -gt 0) {
+      Stop-Process -Id $l.OwningProcess -Force -ErrorAction SilentlyContinue
+    }
+  }
+} catch {}
+
+# 1. Verifikasi Node.js & agy CLI
+if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+  throw 'Node.js 22+ tidak ditemukan di PATH. Pasang Node.js terlebih dahulu.'
+}
+
+$agyExe = $null
+$agyCmd = Get-Command agy -ErrorAction SilentlyContinue
+if ($agyCmd) {
+  $agyExe = $agyCmd.Source
+} else {
+  $fallbackAgy = Join-Path $env:LOCALAPPDATA 'agy\bin\agy.exe'
+  if (Test-Path $fallbackAgy) {
+    $agyExe = $fallbackAgy
+  }
+}
+
+if ($agyExe) {
+  Write-Host "agy CLI terdeteksi: $agyExe"
+} else {
+  Write-Warning 'Antigravity CLI (agy) belum terdeteksi. Pastikan agy CLI terpasang agar autentikasi Google dapat berjalan.'
+}
+
+# 2. Buat 2-tier Local CA + Leaf Server Cert (WebView2 compliant: <=365 hari, IP SAN valid)
+$appDataDir = Join-Path $env:LOCALAPPDATA 'AntigravityOffice'
+$certDir = Join-Path $appDataDir 'certs'
+$catalogDir = Join-Path $appDataDir 'catalog'
+New-Item -ItemType Directory -Force -Path $certDir, $catalogDir | Out-Null
+
+$crtPath = Join-Path $certDir 'localhost.crt'
+$keyPath = Join-Path $certDir 'localhost.key'
+
+$needsRegen = $ForceCert -or -not (Test-Path $crtPath) -or -not (Test-Path $keyPath)
+if (-not $needsRegen) {
+  try {
+    $existingCert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($crtPath)
+    if ($existingCert.Issuer -ne 'CN=Antigravity Office Local CA' -or $existingCert.NotAfter -lt (Get-Date).AddDays(7)) {
+      $needsRegen = $true
+    }
+  } catch {
+    $needsRegen = $true
+  }
+}
+
+if ($needsRegen) {
+  Write-Host 'Menyiapkan sertifikat TLS localhost 2-tier terpercaya (WebView2 compatible)...'
+
+  # Bersihkan sertifikat self-signed lama CN=localhost yang tidak memakai Local CA
+  Get-ChildItem 'Cert:\CurrentUser\Root' |
+    Where-Object { $_.Subject -eq 'CN=localhost' -and $_.Issuer -eq 'CN=localhost' } |
+    Remove-Item -Force -ErrorAction SilentlyContinue
+  Get-ChildItem 'Cert:\CurrentUser\My' |
+    Where-Object { $_.Subject -eq 'CN=localhost' } |
+    Remove-Item -Force -ErrorAction SilentlyContinue
+
+  # Gunakan CA yang sudah ada & sudah dipercaya di CurrentUser\Root jika tersedia
+  $caCert = Get-ChildItem 'Cert:\CurrentUser\My' |
+    Where-Object { $_.Subject -eq 'CN=Antigravity Office Local CA' -and $_.NotAfter -gt (Get-Date).AddDays(30) } |
+    Select-Object -First 1
+
+  $caInRoot = $false
+  if ($caCert) {
+    $caInRoot = [bool](Get-ChildItem 'Cert:\CurrentUser\Root' | Where-Object { $_.Thumbprint -eq $caCert.Thumbprint })
+  }
+
+  if (-not $caCert -or -not $caInRoot) {
+    Get-ChildItem 'Cert:\CurrentUser\My' |
+      Where-Object { $_.Subject -eq 'CN=Antigravity Office Local CA' } |
+      Remove-Item -Force -ErrorAction SilentlyContinue
+
+    $caCert = New-SelfSignedCertificate `
+      -Subject 'CN=Antigravity Office Local CA' `
+      -CertStoreLocation 'Cert:\CurrentUser\My' `
+      -Provider 'Microsoft Software Key Storage Provider' `
+      -KeyAlgorithm RSA `
+      -KeyLength 2048 `
+      -KeyUsage CertSign, CRLSign `
+      -TextExtension @('2.5.29.19={critical}{text}ca=true&pathlength=0') `
+      -KeyExportPolicy Exportable `
+      -NotAfter (Get-Date).AddYears(5)
+
+    $rootStore = New-Object System.Security.Cryptography.X509Certificates.X509Store('Root', 'CurrentUser')
+    $rootStore.Open('ReadWrite')
+    $rootStore.Add($caCert)
+    $rootStore.Close()
+  }
+
+  $leafCert = New-SelfSignedCertificate `
+    -Subject 'CN=localhost' `
+    -Signer $caCert `
+    -CertStoreLocation 'Cert:\CurrentUser\My' `
+    -Provider 'Microsoft Software Key Storage Provider' `
+    -KeyAlgorithm RSA `
+    -KeyLength 2048 `
+    -KeyUsage DigitalSignature, KeyEncipherment `
+    -TextExtension @(
+      '2.5.29.17={text}dns=localhost&ipaddress=127.0.0.1&ipaddress=::1',
+      '2.5.29.37={text}1.3.6.1.5.5.7.3.1'
+    ) `
+    -KeyExportPolicy Exportable `
+    -NotAfter (Get-Date).AddDays(365)
+
+  $leafBase64 = [Convert]::ToBase64String($leafCert.RawData, [System.Base64FormattingOptions]::InsertLineBreaks)
+  $caBase64 = [Convert]::ToBase64String($caCert.RawData, [System.Base64FormattingOptions]::InsertLineBreaks)
+  $pemChain = "-----BEGIN CERTIFICATE-----`n$leafBase64`n-----END CERTIFICATE-----`n-----BEGIN CERTIFICATE-----`n$caBase64`n-----END CERTIFICATE-----"
+  Set-Content -Path $crtPath -Value $pemChain -Encoding Ascii
+
+  $rsa = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($leafCert)
+  if ($rsa -is [System.Security.Cryptography.RSACng]) {
+    $pkcs8 = $rsa.Key.Export([System.Security.Cryptography.CngKeyBlobFormat]::Pkcs8PrivateBlob)
+    $keyBase64 = [Convert]::ToBase64String($pkcs8, [System.Base64FormattingOptions]::InsertLineBreaks)
+    Set-Content -Path $keyPath -Value "-----BEGIN PRIVATE KEY-----`n$keyBase64`n-----END PRIVATE KEY-----" -Encoding Ascii
+  } else {
+    throw 'Gagal mengekspor private key RSA dalam format PKCS8.'
+  }
+  Write-Host "Sertifikat TLS 2-tier disimpan di: $certDir" -ForegroundColor Green
+} else {
+  Write-Host "Menggunakan sertifikat TLS 2-tier yang sudah ada di: $certDir" -ForegroundColor Green
+}
+
+# 3. Generate antigravity-office-manifest.xml mengarah ke https://localhost:3791 & daftarkan WEF\Developer
+$sourceManifest = Join-Path $RootDir 'apps\addin\manifest.xml'
+$targetManifest = Join-Path $catalogDir 'antigravity-office-manifest.xml'
+$xmlText = Get-Content -Path $sourceManifest -Raw -Encoding UTF8
+$xmlText = $xmlText.Replace('https://localhost:3000/index.html', "https://localhost:$Port/taskpane/index.html")
+$xmlText = $xmlText.Replace('https://localhost:3000/assets/', "https://localhost:$Port/taskpane/assets/")
+Set-Content -Path $targetManifest -Value $xmlText -Encoding UTF8
+
+$devRegRoot = 'HKCU:\Software\Microsoft\Office\16.0\WEF\Developer'
+New-Item -Path $devRegRoot -Force | Out-Null
+Set-ItemProperty -Path $devRegRoot -Name $targetManifest -Value $targetManifest -Type String
+
+Write-Host "Manifest Office terdaftar di WEF\Developer: $targetManifest" -ForegroundColor Green
+
+# 4. Bangun AntigravityOfficeTray.exe (GUI murni tanpa console/shell) & buat Start Menu Shortcut
+$trayExe = Join-Path $PSScriptRoot 'AntigravityOfficeTray.exe'
+$buildTrayScript = Join-Path $PSScriptRoot 'build-tray.ps1'
+if (Test-Path $buildTrayScript) {
+  & $buildTrayScript -RootDir $RootDir
+}
+if (-not (Test-Path $trayExe)) {
+  throw "Aplikasi GUI Tray tidak ditemukan setelah build: $trayExe"
+}
+
+try {
+  $startMenuDir = Join-Path ([Environment]::GetFolderPath('Programs')) 'Antigravity for Office'
+  New-Item -ItemType Directory -Force -Path $startMenuDir | Out-Null
+  $shortcutPath = Join-Path $startMenuDir 'Antigravity for Office.lnk'
+  $wsh = New-Object -ComObject WScript.Shell
+  $lnk = $wsh.CreateShortcut($shortcutPath)
+  $lnk.TargetPath = $trayExe
+  $lnk.Arguments = "--root `"$RootDir`" --port $Port"
+  $lnk.WorkingDirectory = $RootDir
+  $lnk.IconLocation = "$trayExe,0"
+  $lnk.Description = 'Kontrol Engine Antigravity for Microsoft Office'
+  $lnk.Save()
+  Write-Host "Shortcut Start Menu dibuat: $shortcutPath" -ForegroundColor Green
+} catch {
+  Write-Warning "Gagal membuat shortcut Start Menu: $($_.Exception.Message)"
+}
+
+if ($EnableAutoStart) {
+  $runRegPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+  New-Item -Path $runRegPath -Force | Out-Null
+  $runCmd = "`"$trayExe`" --root `"$RootDir`" --port $Port --minimized"
+  Set-ItemProperty -Path $runRegPath -Name 'AntigravityOfficeTray' -Value $runCmd -Type String
+  Write-Host 'Auto-Start Windows untuk Antigravity Office Tray GUI diaktifkan (tanpa jendela shell).' -ForegroundColor Green
+}
+
+# 5. Cek sesi login langganan Google via agy usage --json
+if ($agyExe) {
+  Write-Host 'Memeriksa sesi login langganan Google (agy)...'
+  $loggedIn = $false
+  try {
+    $usageOut = & $agyExe usage --json 2>$null
+    if ($LASTEXITCODE -eq 0 -and $usageOut) {
+      $usageObj = $usageOut | ConvertFrom-Json
+      if ($usageObj.status -eq 'SUCCESS') {
+        $loggedIn = $true
+      }
+    }
+  } catch {
+    $loggedIn = $false
+  }
+
+  if ($loggedIn) {
+    Write-Host 'Sesi langganan Google sudah aktif dan siap digunakan.' -ForegroundColor Green
+  } else {
+    Write-Host 'Sesi Google belum aktif. Membuka login Google resmi di browser...' -ForegroundColor Yellow
+    Start-Process -FilePath $agyExe -ArgumentList 'login' -WindowStyle Hidden -Wait
+  }
+}
+
+# 6. Opsional: Jalankan System Tray GUI di background
+if ($StartTray) {
+  Start-Process -FilePath $trayExe -ArgumentList "--root `"$RootDir`" --port $Port --minimized" -WorkingDirectory $RootDir
+  Write-Host 'Antigravity Office System Tray GUI dijalankan di background.' -ForegroundColor Green
+}

@@ -1,0 +1,41 @@
+{
+  "name": "antigravity-office-addin",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Microsoft Office Add-in (Word, Excel, PowerPoint) powered by Google Antigravity CLI ACP subscription session",
+  "license": "MIT",
+  "homepage": "https://github.com/m28aditya2899/antigravity-plugin-msOffice#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/m28aditya2899/antigravity-plugin-msOffice.git"
+  },
+  "bugs": {
+    "url": "https://github.com/m28aditya2899/antigravity-plugin-msOffice/issues"
+  },
+  "keywords": [
+    "microsoft-office",
+    "office-addin",
+    "word",
+    "excel",
+    "powerpoint",
+    "antigravity",
+    "google-ai",
+    "office-js"
+  ],
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:bridge": "npm run dev --workspace=@antigravity-office/bridge",
+    "dev:addin": "npm run dev --workspace=@antigravity-office/addin",
+    "build": "npm run build --workspace=@antigravity-office/shared && npm run build --workspace=@antigravity-office/bridge && npm run build --workspace=@antigravity-office/addin",
+    "typecheck": "npm run typecheck --workspace=@antigravity-office/shared && npm run typecheck --workspace=@antigravity-office/bridge && npm run typecheck --workspace=@antigravity-office/addin",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.4"
+  }
+}

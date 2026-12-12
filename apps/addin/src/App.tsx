@@ -1,0 +1,979 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { FluentProvider, webDarkTheme, webLightTheme } from '@fluentui/react-components';
+import type {
+  ApplyMode,
+  AuthStatusResponse,
+  ContextScope,
+  EditActionType,
+  HealthResponse,
+  HostApp,
+  HubPeerInfo,
+  ModelInfo,
+  OfficeRpcRequest,
+  PendingEditProposal,
+  ServerWsMessage,
+  TierInfo,
+  UsageResponse,
+} from '@antigravity-office/shared';
+import { BootSplash } from './components/BootSplash.js';
+import { ChatStream, type ChatMessageItem, type PermissionRequestItem } from './components/ChatStream.js';
+import { ComposerBar } from './components/ComposerBar.js';
+import { HealthGate } from './components/HealthGate.js';
+import { WelcomeCanvas } from './components/WelcomeCanvas.js';
+import { BridgeClient } from './services/bridgeClient.js';
+import { extractOfficeActions } from './services/office/actionParser.js';
+import {
+  getDocumentTitle,
+  getStablePeerId,
+  initializeOfficeHost,
+  loadSavedDocumentConversationId,
+  resolveDocumentTitle,
+  saveDocumentConversationId,
+  subscribeSelectionChange,
+  type OfficeAdapter,
+} from './services/office/index.js';
+import { BrowserMockAdapter } from './services/office/mockAdapter.js';
+
+function createProposalFromRpc(
+  req: OfficeRpcRequest,
+  hostApp: HostApp,
+  applyMode: ApplyMode,
+): PendingEditProposal {
+  const params = req.params;
+  const summary = String(params.summary ?? `Perubahan ${req.method}`);
+  let actionType: EditActionType = 'word_replace_selection';
+  let targetRef = hostApp.toUpperCase();
+  let diffPreview = JSON.stringify(params, null, 2);
+
+  if (req.method === 'word.apply_edit') {
+    actionType = (params.actionType as EditActionType) ?? 'word_replace_selection';
+    targetRef = actionType === 'word_replace_all' ? 'Seluruh Dokumen Word' : 'Seleksi Word';
+    diffPreview = String(params.content ?? '');
+  } else if (req.method === 'word.add_comment') {
+    actionType = 'word_comment';
+    targetRef = 'Komentar Seleksi Word';
+    diffPreview = String(params.commentText ?? '');
+  } else if (req.method === 'excel.write_batch') {
+    actionType = 'excel_write_batch';
+    targetRef = 'Batch Range Excel';
+  } else if (req.method === 'excel.manage_sheet') {
+    actionType = 'excel_manage_sheet';
+    targetRef = `Sheet: ${String(params.sheetName ?? '')}`;
+  } else if (req.method === 'ppt.edit_slides') {
+    actionType = (params.actionType as EditActionType) ?? 'ppt_edit_slides';
+    targetRef = 'Presentasi PowerPoint';
+  } else if (req.method === 'ppt.update_notes') {
+    actionType = 'ppt_update_notes';
+    targetRef = `Slide ${String(params.slideIndex ?? 1)} Notes`;
+    diffPreview = String(params.notes ?? '');
+  }
+
+  return {
+    proposalId: req.rpcId,
+    hostApp,
+    applyMode,
+    actionType,
+    summary,
+    targetRef,
+    diffPreview,
+    payload: params,
+    status: 'pending',
+  };
+}
+
+function getFullScopeForHost(host: HostApp): ContextScope {
+  if (host === 'excel') {
+    return 'workbook';
+  }
+  if (host === 'powerpoint') {
+    return 'deck';
+  }
+  return 'full_document';
+}
+
+function dedupeBaseModels(raw: ModelInfo[]): ModelInfo[] {
+  const seen = new Map<string, ModelInfo>();
+  for (const m of raw) {
+    const baseId = m.modelId.replace(/-(low|medium|high|xhigh)$/i, '');
+    const baseName = m.name.replace(/\s*\((Low|Medium|High|XHigh)\)\s*$/i, '').trim();
+    if (!seen.has(baseId)) {
+      seen.set(baseId, { modelId: baseId, name: baseName || baseId });
+    }
+  }
+  return Array.from(seen.values());
+}
+
+export function App() {
+  const bridgeRef = useRef<BridgeClient | null>(null);
+  if (!bridgeRef.current) {
+    bridgeRef.current = new BridgeClient();
+  }
+  const bridge = bridgeRef.current;
+
+  const adapterRef = useRef<OfficeAdapter>(new BrowserMockAdapter('word'));
+  const [isOfficeHost, setIsOfficeHost] = useState(false);
+  const [hostApp, setHostApp] = useState<HostApp>('word');
+  const [isDarkTheme, setIsDarkTheme] = useState(true);
+
+  const [healthLoading, setHealthLoading] = useState(true);
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [bootPhase, setBootPhase] = useState<'connecting' | 'auth' | 'session' | 'ready' | 'error'>(
+    'connecting',
+  );
+  const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [auth, setAuth] = useState<AuthStatusResponse | null>(null);
+  const [healthError, setHealthError] = useState<string | null>(null);
+
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [selectedModel, setSelectedModel] = useState('gemini-4-neon');
+  const [effort, setEffort] = useState('high');
+  const [tier, setTier] = useState<TierInfo | undefined>(undefined);
+  const [usage, setUsage] = useState<UsageResponse | undefined>(undefined);
+
+  const [applyMode, setApplyMode] = useState<ApplyMode>('direct');
+  const [selectionLabel, setSelectionLabel] = useState<string | null>(null);
+  const [selectionDismissed, setSelectionDismissed] = useState(false);
+  const [sessionReady, setSessionReady] = useState(false);
+
+  const [input, setInput] = useState('');
+  const [streaming, setStreaming] = useState(false);
+  const [messages, setMessages] = useState<ChatMessageItem[]>([]);
+  const [proposals, setProposals] = useState<PendingEditProposal[]>([]);
+  const [permissions, setPermissions] = useState<PermissionRequestItem[]>([]);
+  const [hubPeers, setHubPeers] = useState<HubPeerInfo[]>([]);
+  const [linkedPeerIds, setLinkedPeerIds] = useState<string[]>([]);
+  const [remoteActivity, setRemoteActivity] = useState<{
+    fromTitle: string;
+    fromHostApp: HostApp;
+    phase: 'reading' | 'generating' | 'applying' | 'done' | 'error';
+    message: string;
+  } | null>(null);
+  const remoteActivityTimerRef = useRef<number | null>(null);
+
+  const applyModeRef = useRef(applyMode);
+  applyModeRef.current = applyMode;
+  const hostAppRef = useRef(hostApp);
+  hostAppRef.current = hostApp;
+  const latestAssistantTextRef = useRef('');
+  const sessionReadyRef = useRef(sessionReady);
+  sessionReadyRef.current = sessionReady;
+  const selfPeerIdRef = useRef<string>(getStablePeerId());
+  const documentTitleRef = useRef<string>('Word (Aktif)');
+  const hubPeersRef = useRef<HubPeerInfo[]>([]);
+  hubPeersRef.current = hubPeers;
+  const pendingRemoteCallsRef = useRef(
+    new Map<string, { resolve: (res: { ok: boolean; error?: string; targetTitle?: string }) => void }>(),
+  );
+
+  const refreshSelectionLabel = useCallback(async () => {
+    const label = await adapterRef.current.getSelectionLabel().catch(() => null);
+    setSelectionLabel(label);
+    if (label) {
+      setSelectionDismissed(false);
+    }
+  }, []);
+
+  const handleOfficeRpcRequest = useCallback(
+    async (req: OfficeRpcRequest) => {
+      const adapter = adapterRef.current;
+      try {
+        if (
+          req.method === 'word.read_document' ||
+          req.method === 'excel.read_workbook' ||
+          req.method === 'ppt.read_deck'
+        ) {
+          const requestedScope = (req.params.scope as ContextScope) ?? 'selection';
+          const snapshot = await adapter.readContext(requestedScope);
+          bridge.sendWs({
+            type: 'office_rpc.response',
+            response: { rpcId: req.rpcId, ok: true, result: snapshot },
+          });
+          return;
+        }
+
+        const proposal = createProposalFromRpc(req, hostAppRef.current, applyModeRef.current);
+        if (applyModeRef.current === 'direct' || applyModeRef.current === 'track_changes') {
+          await adapter.applyProposal(proposal, applyModeRef.current);
+          proposal.status = 'applied';
+          setProposals((prev) => [...prev, proposal]);
+          bridge.sendWs({
+            type: 'office_rpc.response',
+            response: {
+              rpcId: req.rpcId,
+              ok: true,
+              result: { applied: true, mode: applyModeRef.current },
+            },
+          });
+        } else {
+          setProposals((prev) => [...prev, proposal]);
+          bridge.sendWs({
+            type: 'office_rpc.response',
+            response: {
+              rpcId: req.rpcId,
+              ok: true,
+              result: {
+                queuedForPreview: true,
+                proposalId: proposal.proposalId,
+                message: 'Perubahan ditampilkan untuk disetujui pengguna.',
+              },
+            },
+          });
+        }
+      } catch (err) {
+        bridge.sendWs({
+          type: 'office_rpc.response',
+          response: {
+            rpcId: req.rpcId,
+            ok: false,
+            error: err instanceof Error ? err.message : 'Gagal menjalankan aksi Office.',
+          },
+        });
+      }
+    },
+    [bridge],
+  );
+
+  const handleServerMessage = useCallback(
+    (msg: ServerWsMessage) => {
+      if (msg.type === 'session.ready') {
+        setSessionReady(true);
+        setBootPhase('ready');
+        const modelConfig = msg.configOptions?.find((c) => c.id === 'model');
+        if (modelConfig && modelConfig.options.length > 0) {
+          setModels(
+            modelConfig.options.map((o) => ({ modelId: o.value, name: o.name })),
+          );
+          if (modelConfig.currentValue) {
+            setSelectedModel(modelConfig.currentValue);
+          }
+        } else if (msg.models.length > 0) {
+          setModels(dedupeBaseModels(msg.models));
+          if (msg.currentModelId) {
+            setSelectedModel(
+              msg.currentModelId.replace(/-(low|medium|high|xhigh)$/i, ''),
+            );
+          }
+        }
+        const thoughtConfig = msg.configOptions?.find((c) => c.id === 'thought_level');
+        if (thoughtConfig?.currentValue) {
+          setEffort(thoughtConfig.currentValue);
+        }
+        if (msg.tier) {
+          setTier(msg.tier);
+        }
+        saveDocumentConversationId(hostAppRef.current, msg.sessionId);
+        void adapterRef.current
+          .readContext(getFullScopeForHost(hostAppRef.current))
+          .then((snapshot) => {
+            bridge.sendWs({ type: 'hub.snapshot_update', snapshot });
+          })
+          .catch(() => {});
+        return;
+      }
+
+      if (msg.type === 'hub.peers') {
+        setHubPeers(msg.peers);
+        setLinkedPeerIds((prev) => prev.filter((id) => msg.peers.some((p) => p.peerId === id)));
+        return;
+      }
+
+      if (msg.type === 'hub.read_peer_context') {
+        void (async () => {
+          try {
+            const snapshot = await adapterRef.current.readContext(
+              getFullScopeForHost(hostAppRef.current),
+            );
+            bridge.sendWs({
+              type: 'hub.peer_context_response',
+              rpcId: msg.rpcId,
+              ok: true,
+              snapshot,
+            });
+          } catch (err) {
+            bridge.sendWs({
+              type: 'hub.peer_context_response',
+              rpcId: msg.rpcId,
+              ok: false,
+              error: err instanceof Error ? err.message : 'Gagal membaca dokumen.',
+            });
+          }
+        })();
+        return;
+      }
+
+      if (msg.type === 'hub.remote_action') {
+        void (async () => {
+          try {
+            await adapterRef.current.applyProposal(msg.proposal, msg.applyMode);
+            setProposals((prev) => [
+              ...prev,
+              {
+                ...msg.proposal,
+                summary: `${msg.proposal.summary} (dari ${msg.fromTitle})`,
+                status: 'applied',
+              },
+            ]);
+            bridge.sendWs({
+              type: 'hub.remote_action_result',
+              rpcId: msg.rpcId,
+              ok: true,
+            });
+            void refreshSelectionLabel();
+          } catch (err) {
+            bridge.sendWs({
+              type: 'hub.remote_action_result',
+              rpcId: msg.rpcId,
+              ok: false,
+              error: err instanceof Error ? err.message : 'Gagal menerapkan aksi remote.',
+            });
+          }
+        })();
+        return;
+      }
+
+      if (msg.type === 'hub.remote_rollback') {
+        void (async () => {
+          try {
+            const ok = await adapterRef.current.rollback();
+            if (ok) {
+              setProposals((prev) =>
+                prev.map((p) =>
+                  p.proposalId === msg.proposalId ? { ...p, status: 'rolled_back' } : p,
+                ),
+              );
+            }
+            bridge.sendWs({
+              type: 'hub.remote_action_result',
+              rpcId: msg.rpcId,
+              ok,
+              error: ok ? undefined : 'Snapshot rollback tidak tersedia.',
+            });
+          } catch (err) {
+            bridge.sendWs({
+              type: 'hub.remote_action_result',
+              rpcId: msg.rpcId,
+              ok: false,
+              error: err instanceof Error ? err.message : 'Gagal rollback.',
+            });
+          }
+        })();
+        return;
+      }
+
+      if (msg.type === 'hub.remote_action_result') {
+        const pending = pendingRemoteCallsRef.current.get(msg.rpcId);
+        if (pending) {
+          pendingRemoteCallsRef.current.delete(msg.rpcId);
+          pending.resolve({ ok: msg.ok, error: msg.error, targetTitle: msg.targetTitle });
+        }
+        return;
+      }
+
+      if (msg.type === 'hub.activity') {
+        if (remoteActivityTimerRef.current !== null) {
+          clearTimeout(remoteActivityTimerRef.current);
+          remoteActivityTimerRef.current = null;
+        }
+        if (msg.phase === 'done') {
+          setRemoteActivity({
+            fromTitle: msg.fromTitle,
+            fromHostApp: msg.fromHostApp,
+            phase: 'done',
+            message: msg.message,
+          });
+          remoteActivityTimerRef.current = window.setTimeout(() => {
+            setRemoteActivity(null);
+            remoteActivityTimerRef.current = null;
+          }, 1200);
+        } else if (msg.phase === 'error') {
+          setRemoteActivity({
+            fromTitle: msg.fromTitle,
+            fromHostApp: msg.fromHostApp,
+            phase: 'error',
+            message: msg.message,
+          });
+          remoteActivityTimerRef.current = window.setTimeout(() => {
+            setRemoteActivity(null);
+            remoteActivityTimerRef.current = null;
+          }, 4000);
+        } else {
+          setRemoteActivity({
+            fromTitle: msg.fromTitle,
+            fromHostApp: msg.fromHostApp,
+            phase: msg.phase,
+            message: msg.message,
+          });
+        }
+        return;
+      }
+
+      if (msg.type === 'stream.thought') {
+        setMessages((prev) => {
+          const last = prev[prev.length - 1];
+          if (last && last.role === 'assistant') {
+            return [
+              ...prev.slice(0, -1),
+              { ...last, thought: `${last.thought ?? ''}${msg.delta}` },
+            ];
+          }
+          return [
+            ...prev,
+            { id: crypto.randomUUID(), role: 'assistant', text: '', thought: msg.delta },
+          ];
+        });
+        return;
+      }
+
+      if (msg.type === 'stream.text') {
+        latestAssistantTextRef.current += msg.delta;
+        setMessages((prev) => {
+          const last = prev[prev.length - 1];
+          if (last && last.role === 'assistant') {
+            return [...prev.slice(0, -1), { ...last, text: `${last.text}${msg.delta}` }];
+          }
+          return [...prev, { id: crypto.randomUUID(), role: 'assistant', text: msg.delta }];
+        });
+        return;
+      }
+
+      if (msg.type === 'tool.call') {
+        setMessages((prev) => {
+          const last = prev[prev.length - 1];
+          const tc = { toolCallId: msg.toolCallId, title: msg.title, status: msg.status };
+          if (last && last.role === 'assistant') {
+            const existing = last.toolCalls ?? [];
+            const idx = existing.findIndex((t) => t.toolCallId === msg.toolCallId);
+            const nextTools =
+              idx >= 0
+                ? existing.map((t, i) => (i === idx ? tc : t))
+                : [...existing, tc];
+            return [...prev.slice(0, -1), { ...last, toolCalls: nextTools }];
+          }
+          return [
+            ...prev,
+            { id: crypto.randomUUID(), role: 'assistant', text: '', toolCalls: [tc] },
+          ];
+        });
+        return;
+      }
+
+      if (msg.type === 'permission.request') {
+        setPermissions((prev) => [...prev, msg]);
+        return;
+      }
+
+      if (msg.type === 'office_rpc.request') {
+        void handleOfficeRpcRequest(msg.request);
+        return;
+      }
+
+      if (msg.type === 'stream.done') {
+        setStreaming(false);
+        const fullText = latestAssistantTextRef.current;
+        latestAssistantTextRef.current = '';
+        if (fullText) {
+          const { cleanedText, proposals: parsedProposals } = extractOfficeActions(
+            fullText,
+            hostAppRef.current,
+            applyModeRef.current,
+            hubPeersRef.current,
+          );
+          if (parsedProposals.length > 0) {
+            setMessages((prev) => {
+              const last = prev[prev.length - 1];
+              if (last && last.role === 'assistant') {
+                return [...prev.slice(0, -1), { ...last, text: cleanedText }];
+              }
+              return prev;
+            });
+
+            void (async () => {
+              for (const prop of parsedProposals) {
+                const isRemote =
+                  Boolean(prop.targetPeerId) && prop.targetPeerId !== selfPeerIdRef.current;
+
+                if (
+                  applyModeRef.current === 'direct' ||
+                  applyModeRef.current === 'track_changes'
+                ) {
+                  try {
+                    if (isRemote && prop.targetPeerId) {
+                      const rpcId = crypto.randomUUID();
+                      const res = await new Promise<{
+                        ok: boolean;
+                        error?: string;
+                        targetTitle?: string;
+                      }>((resolve) => {
+                        pendingRemoteCallsRef.current.set(rpcId, { resolve });
+                        bridge.sendWs({
+                          type: 'hub.execute_remote_proposal',
+                          rpcId,
+                          targetPeerId: prop.targetPeerId!,
+                          proposal: prop,
+                          applyMode: applyModeRef.current,
+                        });
+                      });
+                      if (!res.ok) {
+                        throw new Error(res.error ?? 'Aksi lintas-file gagal.');
+                      }
+                    } else {
+                      await adapterRef.current.applyProposal(prop, applyModeRef.current);
+                    }
+                    prop.status = 'applied';
+                  } catch (err) {
+                    setMessages((prev) => [
+                      ...prev,
+                      {
+                        id: crypto.randomUUID(),
+                        role: 'system',
+                        text: `Gagal menerapkan "${prop.summary}": ${
+                          err instanceof Error ? err.message : String(err)
+                        }`,
+                      },
+                    ]);
+                  }
+                }
+                setProposals((prev) => [...prev, prop]);
+              }
+              void refreshSelectionLabel();
+            })();
+          }
+        }
+        return;
+      }
+
+      if (msg.type === 'stream.error') {
+        setStreaming(false);
+        if (!sessionReadyRef.current) {
+          setHealthError(msg.message);
+          setBootPhase('error');
+          return;
+        }
+        setMessages((prev) => [
+          ...prev,
+          { id: crypto.randomUUID(), role: 'system', text: `Error: ${msg.message}` },
+        ]);
+      }
+    },
+    [handleOfficeRpcRequest],
+  );
+
+  const checkHealthAndConnect = useCallback(
+    async (activeHost: HostApp) => {
+      setHealthLoading(true);
+      setHealthError(null);
+      setBootPhase('connecting');
+      try {
+        const h = await bridge.getHealth();
+        setHealth(h);
+        if (!h.agyFound) {
+          setAuth({ authenticated: false, agyFound: false });
+          setBootPhase('error');
+          return;
+        }
+
+        setBootPhase('auth');
+        const a = await bridge.getAuthStatus();
+        setAuth(a);
+        if (a.usage) {
+          setUsage(a.usage);
+        }
+        if (!a.authenticated) {
+          setBootPhase('error');
+          return;
+        }
+
+        setBootPhase('session');
+        await bridge.connectWs(() => {
+          const savedConvId = loadSavedDocumentConversationId(activeHost);
+          bridge.sendWs({
+            type: 'session.init',
+            hostApp: activeHost,
+            applyMode: applyModeRef.current,
+            peerId: selfPeerIdRef.current,
+            documentTitle: documentTitleRef.current,
+            conversationId: savedConvId,
+            model: selectedModel,
+            effort,
+          });
+        });
+      } catch (err) {
+        setHealthError(
+          err instanceof Error ? err.message : 'Gagal terhubung ke Windows Local Bridge.',
+        );
+        setBootPhase('error');
+      } finally {
+        setHealthLoading(false);
+      }
+    },
+    [bridge, effort, selectedModel],
+  );
+
+  useEffect(() => {
+    const unsubWs = bridge.onMessage(handleServerMessage);
+    let unsubSelection = () => {};
+
+    const syncDocumentTitle = async () => {
+      const resolved = await resolveDocumentTitle(hostAppRef.current);
+      if (resolved && resolved !== documentTitleRef.current) {
+        documentTitleRef.current = resolved;
+        if (sessionReadyRef.current) {
+          try {
+            bridge.sendWs({ type: 'hub.update_peer_meta', documentTitle: resolved });
+          } catch {
+            // ignore
+          }
+        }
+      }
+    };
+
+    const handleFocus = () => {
+      void syncDocumentTitle();
+    };
+    window.addEventListener('focus', handleFocus);
+    const titleTimer = window.setInterval(() => {
+      void syncDocumentTitle();
+    }, 10_000);
+
+    void initializeOfficeHost().then(async (info) => {
+      adapterRef.current = info.adapter;
+      setIsOfficeHost(info.isOfficeHost);
+      setHostApp(info.hostApp);
+      setIsDarkTheme(info.isDarkTheme);
+      documentTitleRef.current = await resolveDocumentTitle(info.hostApp);
+      void refreshSelectionLabel();
+      unsubSelection = subscribeSelectionChange(() => {
+        void refreshSelectionLabel();
+        void syncDocumentTitle();
+      });
+      void checkHealthAndConnect(info.hostApp);
+    });
+
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      clearInterval(titleTimer);
+      unsubWs();
+      unsubSelection();
+      bridge.disconnect();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleLogin = async () => {
+    setLoginBusy(true);
+    setHealthError(null);
+    try {
+      const res = await bridge.triggerLogin();
+      if (!res.ok) {
+        setHealthError(res.message);
+      }
+      await checkHealthAndConnect(hostApp);
+    } catch (err) {
+      setHealthError(err instanceof Error ? err.message : 'Gagal menjalankan login Google.');
+    } finally {
+      setLoginBusy(false);
+    }
+  };
+
+  const handleSendPrompt = async (promptText: string) => {
+    const trimmed = promptText.trim();
+    if (!trimmed || streaming) {
+      return;
+    }
+    setInput('');
+    setStreaming(true);
+    latestAssistantTextRef.current = '';
+    setMessages((prev) => [
+      ...prev,
+      { id: crypto.randomUUID(), role: 'user', text: trimmed },
+      { id: crypto.randomUUID(), role: 'assistant', text: '' },
+    ]);
+
+    try {
+      const context = await adapterRef.current.readContext(getFullScopeForHost(hostApp));
+      const focusHint =
+        selectionLabel && !selectionDismissed
+          ? `[Fokus kursor pengguna saat ini: ${selectionLabel}]\n`
+          : '';
+      bridge.sendWs({
+        type: 'session.prompt',
+        prompt: `${focusHint}${trimmed}`,
+        applyMode,
+        context,
+        linkedPeerIds,
+      });
+    } catch (err) {
+      setStreaming(false);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: crypto.randomUUID(),
+          role: 'system',
+          text: err instanceof Error ? err.message : 'Gagal membaca konteks dokumen.',
+        },
+      ]);
+    }
+  };
+
+  const handleCycleApplyMode = () => {
+    setApplyMode((prev) => {
+      if (hostApp === 'word') {
+        if (prev === 'direct') return 'track_changes';
+        if (prev === 'track_changes') return 'preview';
+        return 'direct';
+      }
+      return prev === 'direct' ? 'preview' : 'direct';
+    });
+  };
+
+  const handleNewChat = () => {
+    setMessages([]);
+    setProposals([]);
+    setPermissions([]);
+    setStreaming(false);
+    if (sessionReady) {
+      bridge.sendWs({
+        type: 'session.init',
+        hostApp,
+        applyMode,
+        peerId: selfPeerIdRef.current,
+        documentTitle: documentTitleRef.current,
+        model: selectedModel,
+        effort,
+      });
+    }
+  };
+
+  const handleSwitchMockHost = (nextHost: HostApp) => {
+    adapterRef.current = new BrowserMockAdapter(nextHost);
+    documentTitleRef.current = getDocumentTitle(nextHost);
+    setHostApp(nextHost);
+    if (nextHost !== 'word' && applyMode === 'track_changes') {
+      setApplyMode('direct');
+    }
+    void refreshSelectionLabel();
+    if (sessionReady) {
+      bridge.sendWs({
+        type: 'session.init',
+        hostApp: nextHost,
+        applyMode,
+        peerId: selfPeerIdRef.current,
+        documentTitle: documentTitleRef.current,
+        model: selectedModel,
+        effort,
+      });
+    }
+  };
+
+  const visibleSelection = selectionDismissed ? null : selectionLabel;
+  const bootLabel =
+    bootPhase === 'connecting'
+      ? 'Menghubungkan ke Antigravity...'
+      : bootPhase === 'auth'
+        ? 'Memverifikasi sesi Google...'
+        : 'Menyiapkan ruang chat...';
+
+  return (
+    <FluentProvider theme={isDarkTheme ? webDarkTheme : webLightTheme}>
+      <div className="pane-shell" data-theme={isDarkTheme ? 'dark' : 'light'}>
+        {!isOfficeHost ? (
+          <div className="mock-host-bar">
+            <span>Simulasi:</span>
+            {(['word', 'excel', 'powerpoint'] as HostApp[]).map((h) => (
+              <button
+                key={h}
+                type="button"
+                className={`mock-host-btn ${hostApp === h ? 'active' : ''}`}
+                onClick={() => handleSwitchMockHost(h)}
+              >
+                {h === 'word' ? 'Word' : h === 'excel' ? 'Excel' : 'PowerPoint'}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        {bootPhase === 'error' ? (
+          <HealthGate
+            loading={healthLoading}
+            loginBusy={loginBusy}
+            health={health}
+            auth={auth}
+            error={healthError}
+            onRetry={() => void checkHealthAndConnect(hostApp)}
+            onLogin={() => void handleLogin()}
+          />
+        ) : bootPhase !== 'ready' ? (
+          <BootSplash label={bootLabel} />
+        ) : (
+          <div className="chat-ready-enter">
+            <div className="pane-main">
+              {messages.length === 0 && proposals.length === 0 ? (
+                <WelcomeCanvas
+                  hostApp={hostApp}
+                  disabled={!sessionReady || streaming}
+                  tier={tier}
+                  usage={usage}
+                  onSelectSkill={(p) => void handleSendPrompt(p)}
+                />
+              ) : (
+                <ChatStream
+                  messages={messages}
+                  proposals={proposals}
+                  permissions={permissions}
+                  onApplyProposal={async (prop) => {
+                    const isRemote =
+                      Boolean(prop.targetPeerId) && prop.targetPeerId !== selfPeerIdRef.current;
+                    if (isRemote && prop.targetPeerId) {
+                      const rpcId = crypto.randomUUID();
+                      const res = await new Promise<{ ok: boolean; error?: string }>((resolve) => {
+                        pendingRemoteCallsRef.current.set(rpcId, { resolve });
+                        bridge.sendWs({
+                          type: 'hub.execute_remote_proposal',
+                          rpcId,
+                          targetPeerId: prop.targetPeerId!,
+                          proposal: prop,
+                          applyMode,
+                        });
+                      });
+                      if (!res.ok) {
+                        setMessages((prev) => [
+                          ...prev,
+                          {
+                            id: crypto.randomUUID(),
+                            role: 'system',
+                            text: res.error ?? 'Gagal menerapkan ke file terhubung.',
+                          },
+                        ]);
+                        return;
+                      }
+                    } else {
+                      await adapterRef.current.applyProposal(prop, applyMode);
+                    }
+                    setProposals((prev) =>
+                      prev.map((p) =>
+                        p.proposalId === prop.proposalId ? { ...p, status: 'applied' } : p,
+                      ),
+                    );
+                  }}
+                  onRejectProposal={(proposalId) => {
+                    setProposals((prev) =>
+                      prev.map((p) =>
+                        p.proposalId === proposalId ? { ...p, status: 'rejected' } : p,
+                      ),
+                    );
+                  }}
+                  onRollbackProposal={async (prop) => {
+                    const isRemote =
+                      Boolean(prop.targetPeerId) && prop.targetPeerId !== selfPeerIdRef.current;
+                    let ok = false;
+                    if (isRemote && prop.targetPeerId) {
+                      const rpcId = crypto.randomUUID();
+                      const res = await new Promise<{ ok: boolean; error?: string }>((resolve) => {
+                        pendingRemoteCallsRef.current.set(rpcId, { resolve });
+                        bridge.sendWs({
+                          type: 'hub.rollback_remote',
+                          rpcId,
+                          targetPeerId: prop.targetPeerId!,
+                          proposalId: prop.proposalId,
+                        });
+                      });
+                      ok = res.ok;
+                    } else {
+                      ok = await adapterRef.current.rollback();
+                    }
+                    if (ok) {
+                      setProposals((prev) =>
+                        prev.map((p) =>
+                          p.proposalId === prop.proposalId ? { ...p, status: 'rolled_back' } : p,
+                        ),
+                      );
+                    }
+                  }}
+                  onDecidePermission={(requestId, optionId, approved) => {
+                    setPermissions((prev) =>
+                      prev.map((p) =>
+                        p.requestId === requestId
+                          ? { ...p, resolved: approved ? 'approved' : 'denied' }
+                          : p,
+                      ),
+                    );
+                    bridge.sendWs({ type: 'permission.decision', requestId, optionId, approved });
+                  }}
+                />
+              )}
+            </div>
+
+            {remoteActivity ? (
+              <div className={`hub-activity-banner phase-${remoteActivity.phase}`} role="status">
+                <div className="hub-activity-top">
+                  <span className="hub-activity-dot" />
+                  <span className={`host-tag host-${remoteActivity.fromHostApp}`}>
+                    {remoteActivity.fromHostApp === 'excel'
+                      ? 'XL'
+                      : remoteActivity.fromHostApp === 'word'
+                        ? 'WD'
+                        : 'PP'}
+                  </span>
+                  <span className="hub-activity-title">{remoteActivity.fromTitle}</span>
+                </div>
+                <div className="hub-activity-msg">{remoteActivity.message}</div>
+                {remoteActivity.phase !== 'done' && remoteActivity.phase !== 'error' ? (
+                  <div className="hub-activity-progress">
+                    <div className="hub-activity-progress-fill" />
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            <ComposerBar
+              hostApp={hostApp}
+              value={input}
+              onChange={setInput}
+              onSend={() => void handleSendPrompt(input)}
+              onStop={() => {
+                bridge.sendWs({ type: 'session.cancel' });
+                setStreaming(false);
+              }}
+              streaming={streaming}
+              disabled={!sessionReady}
+              selectionLabel={visibleSelection}
+              onClearSelection={() => setSelectionDismissed(true)}
+              applyMode={applyMode}
+              onCycleApplyMode={handleCycleApplyMode}
+              onNewChat={handleNewChat}
+              models={models}
+              selectedModel={selectedModel}
+              onSelectModel={(modelId) => {
+                setSelectedModel(modelId);
+                if (sessionReady) {
+                  bridge.sendWs({ type: 'session.set_config', configId: 'model', value: modelId });
+                }
+              }}
+              effort={effort}
+              onSelectEffort={(nextEffort) => {
+                setEffort(nextEffort);
+                if (sessionReady) {
+                  bridge.sendWs({
+                    type: 'session.set_config',
+                    configId: 'thought_level',
+                    value: nextEffort,
+                  });
+                }
+              }}
+              onRefreshStatus={() => void checkHealthAndConnect(hostApp)}
+              hubPeers={hubPeers}
+              linkedPeerIds={linkedPeerIds}
+              onToggleLinkPeer={(peerId) => {
+                setLinkedPeerIds((prev) =>
+                  prev.includes(peerId)
+                    ? prev.filter((id) => id !== peerId)
+                    : [...prev, peerId],
+                );
+              }}
+            />
+          </div>
+        )}
+      </div>
+    </FluentProvider>
+  );
+}
