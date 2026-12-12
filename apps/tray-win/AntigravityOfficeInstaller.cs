@@ -233,20 +233,20 @@ namespace AntigravityOfficeInstallerApp
             {
                 if (useGradient && Enabled)
                 {
-                    Color c1 = Color.FromArgb(56, 189, 248);
-                    Color c2 = Color.FromArgb(99, 120, 255);
-                    Color c3 = Color.FromArgb(139, 92, 246);
+                    Color c1 = Color.FromArgb(59, 82, 217);
+                    Color c2 = Color.FromArgb(76, 91, 230);
+                    Color c3 = Color.FromArgb(109, 69, 217);
                     if (pressed)
                     {
-                        c1 = Color.FromArgb(40, 158, 214);
-                        c2 = Color.FromArgb(78, 97, 224);
-                        c3 = Color.FromArgb(116, 73, 217);
+                        c1 = Color.FromArgb(47, 66, 184);
+                        c2 = Color.FromArgb(59, 72, 194);
+                        c3 = Color.FromArgb(90, 54, 179);
                     }
                     else if (hovered)
                     {
-                        c1 = Color.FromArgb(80, 202, 252);
-                        c2 = Color.FromArgb(115, 134, 255);
-                        c3 = Color.FromArgb(153, 111, 250);
+                        c1 = Color.FromArgb(53, 70, 199);
+                        c2 = Color.FromArgb(67, 85, 224);
+                        c3 = Color.FromArgb(99, 66, 199);
                     }
                     using (LinearGradientBrush grad = new LinearGradientBrush(bounds, c1, c3, LinearGradientMode.Horizontal))
                     {
@@ -577,7 +577,7 @@ namespace AntigravityOfficeInstallerApp
             Color textPrimary = Color.FromArgb(241, 245, 249);
             Color textSecondary = Color.FromArgb(148, 163, 184);
 
-            Text = "Installer — Antigravity for Office";
+            Text = "Installer: Antigravity for Office";
             Icon = appIcon;
             BackColor = bgDark;
             ForeColor = textPrimary;
@@ -591,9 +591,8 @@ namespace AntigravityOfficeInstallerApp
             int pad = S(22);
             int contentW = S(416);
 
-            BuildHeader(pad, "Installer v1.0.0 — Word, Excel & PowerPoint");
+            BuildHeader(pad, "Installer v1.0.0 untuk Word, Excel & PowerPoint");
 
-            // Check Card
             RoundedCard checkCard = new RoundedCard();
             checkCard.Location = new Point(pad, S(78));
             checkCard.Size = new Size(contentW, S(118));
@@ -645,7 +644,6 @@ namespace AntigravityOfficeInstallerApp
             locLabel.Size = new Size(contentW - S(32), S(22));
             checkCard.Controls.Add(locLabel);
 
-            // Options Card
             RoundedCard optCard = new RoundedCard();
             optCard.Location = new Point(pad, S(210));
             optCard.Size = new Size(contentW, S(114));
@@ -663,7 +661,6 @@ namespace AntigravityOfficeInstallerApp
             launchCheck = CreateOptionCheck("Jalankan Antigravity for Office setelah selesai", S(16), S(78), contentW - S(32), true);
             optCard.Controls.Add(launchCheck);
 
-            // Progress Area
             statusLabel = new Label();
             statusLabel.Text = hasNode
                 ? "Siap memasang tanpa memerlukan hak Administrator."
@@ -681,7 +678,6 @@ namespace AntigravityOfficeInstallerApp
             progressBar.Size = new Size(contentW, S(12));
             Controls.Add(progressBar);
 
-            // Buttons
             primaryBtn = new RoundedButton();
             primaryBtn.Location = new Point(pad, S(398));
             primaryBtn.Size = new Size(S(292), S(42));
@@ -729,7 +725,7 @@ namespace AntigravityOfficeInstallerApp
             Color textPrimary = Color.FromArgb(241, 245, 249);
             Color textSecondary = Color.FromArgb(148, 163, 184);
 
-            Text = "Uninstall — Antigravity for Office";
+            Text = "Uninstall: Antigravity for Office";
             Icon = appIcon;
             BackColor = bgDark;
             ForeColor = textPrimary;

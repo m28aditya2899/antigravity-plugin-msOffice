@@ -806,7 +806,7 @@ export function App() {
           <BootSplash label={bootLabel} />
         ) : (
           <div className="chat-ready-enter">
-            <div className="pane-main">
+            <main className="pane-main">
               {messages.length === 0 && proposals.length === 0 ? (
                 <WelcomeCanvas
                   hostApp={hostApp}
@@ -901,7 +901,7 @@ export function App() {
                   }}
                 />
               )}
-            </div>
+            </main>
 
             {remoteActivity ? (
               <div className={`hub-activity-banner phase-${remoteActivity.phase}`} role="status">

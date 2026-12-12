@@ -233,20 +233,20 @@ namespace AntigravityOfficeApp
             {
                 if (useGradient)
                 {
-                    Color c1 = Color.FromArgb(56, 189, 248);
-                    Color c2 = Color.FromArgb(99, 120, 255);
-                    Color c3 = Color.FromArgb(139, 92, 246);
+                    Color c1 = Color.FromArgb(59, 82, 217);
+                    Color c2 = Color.FromArgb(76, 91, 230);
+                    Color c3 = Color.FromArgb(109, 69, 217);
                     if (pressed)
                     {
-                        c1 = Color.FromArgb(40, 158, 214);
-                        c2 = Color.FromArgb(78, 97, 224);
-                        c3 = Color.FromArgb(116, 73, 217);
+                        c1 = Color.FromArgb(47, 66, 184);
+                        c2 = Color.FromArgb(59, 72, 194);
+                        c3 = Color.FromArgb(90, 54, 179);
                     }
                     else if (hovered)
                     {
-                        c1 = Color.FromArgb(80, 202, 252);
-                        c2 = Color.FromArgb(115, 134, 255);
-                        c3 = Color.FromArgb(153, 111, 250);
+                        c1 = Color.FromArgb(53, 70, 199);
+                        c2 = Color.FromArgb(67, 85, 224);
+                        c3 = Color.FromArgb(99, 66, 199);
                     }
                     using (LinearGradientBrush grad = new LinearGradientBrush(
                         bounds,
@@ -1683,12 +1683,12 @@ namespace AntigravityOfficeApp
 
         private void InitializeUi()
         {
-            Color bgDark = Color.FromArgb(11, 16, 26);         // #0b101a
-            Color cardDark = Color.FromArgb(19, 26, 44);       // #131a2c
-            Color borderDark = Color.FromArgb(35, 47, 77);     // #232f4d
-            Color textPrimary = Color.FromArgb(241, 245, 249); // #f1f5f9
+            Color bgDark = Color.FromArgb(11, 16, 26);           // #0b101a
+            Color cardDark = Color.FromArgb(19, 26, 44);         // #131a2c
+            Color borderDark = Color.FromArgb(35, 47, 77);       // #232f4d
+            Color textPrimary = Color.FromArgb(241, 245, 249);   // #f1f5f9
             Color textSecondary = Color.FromArgb(148, 163, 184); // #94a3b8
-            Color textMuted = Color.FromArgb(100, 116, 139);   // #64748b
+            Color textMuted = Color.FromArgb(148, 163, 184);     // #94a3b8 (WCAG AA >= 6.7:1)
 
             Text = "Antigravity for Office";
             Icon = appIcon;
@@ -1704,7 +1704,6 @@ namespace AntigravityOfficeApp
             int pad = S(22);
             int contentW = S(392);
 
-            // Header
             PictureBox logoBox = new PictureBox();
             logoBox.Location = new Point(pad, S(16));
             logoBox.Size = new Size(S(44), S(44));
@@ -1734,7 +1733,6 @@ namespace AntigravityOfficeApp
             headerSub.Location = new Point(pad + S(57), S(41));
             Controls.Add(headerSub);
 
-            // Status Card
             RoundedCard statusCard = new RoundedCard();
             statusCard.Location = new Point(pad, S(78));
             statusCard.Size = new Size(contentW, S(114));
@@ -1786,7 +1784,6 @@ namespace AntigravityOfficeApp
             googleStatusRow.SetStatus("Memeriksa status akun Google...", Color.FromArgb(245, 158, 11), textSecondary);
             statusCard.Controls.Add(googleStatusRow);
 
-            // Primary Action Row
             toggleServiceBtn = new RoundedButton();
             toggleServiceBtn.Location = new Point(pad, S(206));
             toggleServiceBtn.Size = new Size(S(254), S(42));
@@ -1811,7 +1808,6 @@ namespace AntigravityOfficeApp
             reloadBtn.Click += OnRestartEngineClick;
             Controls.Add(reloadBtn);
 
-            // Auto-Start Settings Card
             RoundedCard settingsCard = new RoundedCard();
             settingsCard.Location = new Point(pad, S(262));
             settingsCard.Size = new Size(contentW, S(62));
@@ -1858,7 +1854,6 @@ namespace AntigravityOfficeApp
             autoStartTitle.Click += toggleSettingRow;
             autoStartSub.Click += toggleSettingRow;
 
-            // Quick Action Row
             loginBtn = new RoundedButton();
             loginBtn.Location = new Point(pad, S(338));
             loginBtn.Size = new Size(contentW, S(38));
@@ -1873,7 +1868,6 @@ namespace AntigravityOfficeApp
             loginBtn.Click += OnLoginClick;
             Controls.Add(loginBtn);
 
-            // Footer
             Panel footerLine = new Panel();
             footerLine.Location = new Point(pad, S(388));
             footerLine.Size = new Size(contentW, 1);
@@ -2401,7 +2395,7 @@ namespace AntigravityOfficeApp
 
                 trayToggleEngineItem.Text = "Aktifkan Layanan";
                 trayStatusItem.Text = "○ Layanan Nonaktif";
-                notifyIcon.Text = "Antigravity for Office — Nonaktif";
+                notifyIcon.Text = "Antigravity for Office: Nonaktif";
             }
             else if (lastKnownActive)
             {
@@ -2441,8 +2435,8 @@ namespace AntigravityOfficeApp
                 toggleServiceBtn.TextColor = Color.FromArgb(253, 164, 175);
 
                 trayToggleEngineItem.Text = "Matikan Layanan";
-                trayStatusItem.Text = "● Aktif — Siap di Office";
-                notifyIcon.Text = "Antigravity for Office — Siap digunakan";
+                trayStatusItem.Text = "● Aktif: Siap di Office";
+                notifyIcon.Text = "Antigravity for Office: Siap digunakan";
             }
             else if (starting)
             {
@@ -2469,7 +2463,7 @@ namespace AntigravityOfficeApp
 
                 trayToggleEngineItem.Text = "Matikan Layanan";
                 trayStatusItem.Text = "◌ Sedang Menyalakan...";
-                notifyIcon.Text = "Antigravity for Office — Menyiapkan...";
+                notifyIcon.Text = "Antigravity for Office: Menyiapkan...";
             }
             else
             {
@@ -2493,7 +2487,7 @@ namespace AntigravityOfficeApp
 
                 trayToggleEngineItem.Text = "Aktifkan Layanan";
                 trayStatusItem.Text = "○ Layanan Belum Aktif";
-                notifyIcon.Text = "Antigravity for Office — Nonaktif";
+                notifyIcon.Text = "Antigravity for Office: Nonaktif";
             }
         }
 

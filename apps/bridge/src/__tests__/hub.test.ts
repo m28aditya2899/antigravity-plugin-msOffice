@@ -70,7 +70,6 @@ describe('OfficeHub cross-file routing', () => {
       tokenEstimate: 10,
     };
 
-    // 1. Live read succeeds & populates cache
     const readPromise1 = hub.readPeerContext('peer-xl', 1000);
     const req1 = excelSock.sent.find((m) => m.type === 'hub.read_peer_context');
     expect(req1?.type).toBe('hub.read_peer_context');
@@ -81,7 +80,7 @@ describe('OfficeHub cross-file routing', () => {
     expect(res1?.fromCache).toBe(false);
     expect(res1?.snapshot.content).toContain('A1=100');
 
-    // 2. Peer RPC fails (e.g. Excel Cell Edit Mode) -> falls back to warm cache!
+    // Simulate RPC failure (e.g. Excel Cell Edit Mode) so Bridge falls back to warm cache.
     const readPromise2 = hub.readPeerContext('peer-xl', 1000);
     const req2 = excelSock.sent.filter((m) => m.type === 'hub.read_peer_context').pop();
     if (req2?.type === 'hub.read_peer_context') {

@@ -22,7 +22,7 @@ function StepStatus({ ok, label, detail }: { ok: boolean; label: string; detail:
       {ok ? (
         <CheckmarkCircleRegular style={{ color: '#2ea043', fontSize: 18, flexShrink: 0 }} />
       ) : (
-        <DismissCircleRegular style={{ color: '#e06c75', fontSize: 18, flexShrink: 0 }} />
+        <DismissCircleRegular style={{ color: 'var(--ag-error)', fontSize: 18, flexShrink: 0 }} />
       )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
         <Text weight="semibold" size={200} style={{ color: 'var(--ag-text)' }}>
@@ -42,11 +42,11 @@ export function HealthGate(props: HealthGateProps) {
   const authOk = Boolean(props.auth?.authenticated);
 
   return (
-    <div className="pane-main" style={{ justifyContent: 'center' }}>
+    <main className="pane-main" style={{ justifyContent: 'center' }}>
       <div className="action-card" style={{ padding: '16px', gap: '12px' }}>
-        <h2 className="welcome-title" style={{ fontSize: '20px', textAlign: 'left' }}>
+        <h1 className="welcome-title" style={{ fontSize: '20px', textAlign: 'left' }}>
           Hubungkan Antigravity
-        </h2>
+        </h1>
 
         <Text size={200} style={{ color: 'var(--ag-muted)' }}>
           Menggunakan sesi langganan Google resmi melalui Antigravity CLI tanpa API Key.
@@ -67,7 +67,7 @@ export function HealthGate(props: HealthGateProps) {
               detail={
                 bridgeOk
                   ? `Aktif di port ${props.health?.port} (${props.health?.tlsEnabled ? 'HTTPS' : 'HTTP'})`
-                  : 'Bridge belum aktif. Jalankan Antigravity Tray App.'
+                  : 'Layanan belum aktif. Jalankan aplikasi Antigravity for Office.'
               }
             />
             <StepStatus
@@ -92,7 +92,7 @@ export function HealthGate(props: HealthGateProps) {
         )}
 
         {props.error ? (
-          <Text size={100} style={{ color: '#e06c75' }}>
+          <Text size={100} style={{ color: 'var(--ag-error)' }}>
             {props.error}
           </Text>
         ) : null}
@@ -113,6 +113,6 @@ export function HealthGate(props: HealthGateProps) {
           </Button>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

@@ -40,18 +40,15 @@ describe('Local Bridge server & security gates', () => {
 
     const base = `http://127.0.0.1:${bridge.port}`;
 
-    // 1. Public health check
     const healthRes = await fetch(`${base}/health`);
     expect(healthRes.status).toBe(200);
     const healthJson = (await healthRes.json()) as { ok: boolean; officeOnlyMode: boolean };
     expect(healthJson.ok).toBe(true);
     expect(healthJson.officeOnlyMode).toBe(true);
 
-    // 2. Unauthorized request rejected
     const unauthRes = await fetch(`${base}/models`);
     expect(unauthRes.status).toBe(401);
 
-    // 3. Disallowed Origin rejected
     const evilOriginRes = await fetch(`${base}/models`, {
       headers: {
         Origin: 'https://evil.example.com',
@@ -60,7 +57,6 @@ describe('Local Bridge server & security gates', () => {
     });
     expect(evilOriginRes.status).toBe(403);
 
-    // 4. Valid pairing token + allowed Origin succeeds
     const validRes = await fetch(`${base}/models`, {
       headers: {
         Origin: 'https://localhost:3000',

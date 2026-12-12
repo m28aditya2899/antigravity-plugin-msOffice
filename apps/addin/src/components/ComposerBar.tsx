@@ -115,7 +115,7 @@ export function ComposerBar(props: ComposerBarProps) {
             <div
               key={peer.peerId}
               className="linked-peer-chip"
-              title={`${HOST_FULL_NAME[peer.hostApp]} — ${peer.documentTitle}`}
+              title={`${HOST_FULL_NAME[peer.hostApp]}: ${peer.documentTitle}`}
             >
               <span className={`host-tag host-${peer.hostApp}`}>{HOST_SHORT[peer.hostApp]}</span>
               <span className="linked-peer-title">{peer.documentTitle}</span>
@@ -159,6 +159,7 @@ export function ComposerBar(props: ComposerBarProps) {
       <div className="composer-box">
         <textarea
           className="composer-input"
+          aria-label="Tulis pesan untuk Antigravity"
           rows={1}
           placeholder="Tanya Antigravity untuk membantu..."
           value={props.value}
@@ -221,6 +222,7 @@ export function ComposerBar(props: ComposerBarProps) {
               className={`icon-btn ${isAutoApply ? 'active' : ''}`}
               onClick={props.onCycleApplyMode}
               aria-label="Ubah mode penerapan edit"
+              aria-pressed={isAutoApply}
             >
               <FastForwardRegular fontSize={17} />
             </button>
@@ -229,7 +231,7 @@ export function ComposerBar(props: ComposerBarProps) {
           <div className="hub-picker-anchor" ref={hubRef}>
             {hubOpen ? (
               <div className="hub-popover" role="dialog" aria-label="Hub Antar File Office">
-                <div className="popover-section-label">HUB ANTAR FILE OFFICE</div>
+                <div className="popover-section-label">Hub antar file Office</div>
                 {props.hubPeers.length === 0 ? (
                   <div className="hub-empty-tip">
                     Buka file Word, Excel, atau PowerPoint lain dan jalankan panel Antigravity di
@@ -245,7 +247,7 @@ export function ComposerBar(props: ComposerBarProps) {
                           type="button"
                           className={`model-row ${linked ? 'active' : ''}`}
                           onClick={() => props.onToggleLinkPeer(peer.peerId)}
-                          title={`${HOST_FULL_NAME[peer.hostApp]} — ${peer.documentTitle}`}
+                          title={`${HOST_FULL_NAME[peer.hostApp]}: ${peer.documentTitle}`}
                         >
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                             <span className={`host-tag host-${peer.hostApp}`}>
@@ -278,6 +280,7 @@ export function ComposerBar(props: ComposerBarProps) {
                   setHubOpen((v) => !v);
                 }}
                 aria-label="Hubungkan file Office lain"
+                aria-expanded={hubOpen}
                 style={{ position: 'relative' }}
               >
                 <LinkRegular fontSize={17} />
@@ -292,7 +295,7 @@ export function ComposerBar(props: ComposerBarProps) {
         <div className="model-picker-anchor" ref={pickerRef}>
           {pickerOpen ? (
             <div className="model-popover" role="dialog" aria-label="Pilih Model dan Effort">
-              <div className="popover-section-label">MODEL</div>
+              <div className="popover-section-label">Model</div>
               <div className="model-popover-list">
                 {props.models.map((m) => {
                   const active = m.modelId === props.selectedModel;
@@ -314,7 +317,7 @@ export function ComposerBar(props: ComposerBarProps) {
               </div>
 
               <div className="popover-divider" />
-              <div className="popover-section-label">THINKING EFFORT</div>
+              <div className="popover-section-label">Tingkat penalaran</div>
               <div className="effort-segment">
                 {EFFORT_OPTIONS.map((opt) => (
                   <button

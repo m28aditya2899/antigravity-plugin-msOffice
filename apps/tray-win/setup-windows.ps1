@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 
 Write-Host '=== Antigravity for Microsoft Office (Windows Setup) ===' -ForegroundColor Cyan
 
-# 0. Hentikan Tray & Bridge lama jika sedang berjalan agar cert & dist terbaru langsung terpakai
+# Hentikan layanan lama sebelum setup agar cert & build terbaru langsung terpakai
 try {
   Get-Process -Name 'AntigravityOffice','AntigravityOfficeTray' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   $trayProcs = Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
@@ -27,7 +27,6 @@ try {
   }
 } catch {}
 
-# 1. Verifikasi Node.js & agy CLI
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
   throw 'Node.js 22+ tidak ditemukan di PATH. Pasang Node.js terlebih dahulu.'
 }
@@ -49,7 +48,7 @@ if ($agyExe) {
   Write-Warning 'Antigravity CLI (agy) belum terdeteksi. Pastikan agy CLI terpasang agar autentikasi Google dapat berjalan.'
 }
 
-# 2. Buat 2-tier Local CA + Leaf Server Cert (WebView2 compliant: <=365 hari, IP SAN valid)
+# Sertifikat 2-tier (CA + leaf <=365 hari dengan SAN IP) diwajibkan oleh WebView2 Office
 $appDataDir = Join-Path $env:LOCALAPPDATA 'AntigravityOffice'
 $certDir = Join-Path $appDataDir 'certs'
 $catalogDir = Join-Path $appDataDir 'catalog'
@@ -146,7 +145,6 @@ if ($needsRegen) {
   Write-Host "Menggunakan sertifikat TLS 2-tier yang sudah ada di: $certDir" -ForegroundColor Green
 }
 
-# 3. Generate antigravity-office-manifest.xml mengarah ke https://localhost:3791 & daftarkan WEF\Developer
 $sourceManifest = Join-Path $RootDir 'apps\addin\manifest.xml'
 $targetManifest = Join-Path $catalogDir 'antigravity-office-manifest.xml'
 $xmlText = Get-Content -Path $sourceManifest -Raw -Encoding UTF8
@@ -160,7 +158,7 @@ Set-ItemProperty -Path $devRegRoot -Name $targetManifest -Value $targetManifest 
 
 Write-Host "Manifest Office terdaftar di WEF\Developer: $targetManifest" -ForegroundColor Green
 
-# 4. Bangun AntigravityOffice.exe (GUI murni tanpa console/shell) & buat Start Menu Shortcut
+# Target winexe menjaga aplikasi dan Start Menu shortcut berjalan tanpa jendela console
 $trayExe = Join-Path $PSScriptRoot 'AntigravityOffice.exe'
 $buildTrayScript = Join-Path $PSScriptRoot 'build-tray.ps1'
 if (Test-Path $buildTrayScript) {
@@ -196,7 +194,7 @@ if ($EnableAutoStart) {
   Write-Host 'Auto-Start Windows untuk AntigravityOffice.exe diaktifkan (tanpa jendela shell).' -ForegroundColor Green
 }
 
-# 5. Cek sesi login langganan Google via agy usage --json (dilewati saat dipanggil GUI Installer)
+# Dilewati saat dipanggil GUI Installer agar instalasi tidak tertahan prompt login
 if ($agyExe -and -not $SkipLoginCheck) {
   Write-Host 'Memeriksa sesi login langganan Google (agy)...'
   $loggedIn = $false
@@ -220,7 +218,6 @@ if ($agyExe -and -not $SkipLoginCheck) {
   }
 }
 
-# 6. Opsional: Jalankan System Tray GUI di background
 if ($StartTray) {
   Start-Process -FilePath $trayExe -ArgumentList "--root `"$RootDir`" --port $Port --minimized" -WorkingDirectory $RootDir
   Write-Host 'Antigravity Office System Tray GUI dijalankan di background.' -ForegroundColor Green

@@ -14,7 +14,7 @@ if (-not (Test-Path $csPath)) {
   throw "Sumber C# tidak ditemukan: $csPath"
 }
 
-# 1. Buat antigravity-office.ico multi-resolusi (16, 32, 64) dari PNG resmi
+# Bangun antigravity-office.ico multi-resolusi (16, 32, 64) dari PNG resmi
 $pngSizes = @(16, 32, 64)
 $entries = @()
 foreach ($sz in $pngSizes) {
@@ -64,7 +64,7 @@ try {
 
 Write-Host "Ikon Windows dibuat: $icoPath" -ForegroundColor Cyan
 
-# 2. Cari compiler C# (.NET Framework 4.x csc.exe)
+# Cari compiler C# (.NET Framework 4.x csc.exe)
 $cscCandidates = @(
   'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe',
   'C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe'
@@ -74,7 +74,7 @@ if (-not $cscPath) {
   throw 'Compiler csc.exe (.NET Framework 4.x) tidak ditemukan di sistem.'
 }
 
-# 3. Kompilasi target:winexe (100% GUI tanpa jendela console/shell)
+# Target winexe menjaga aplikasi tetap berjalan di UI Windows tanpa membuka console
 $compileArgs = @(
   '/nologo',
   '/target:winexe',

@@ -178,10 +178,10 @@ export function ChatStream(props: ChatStreamProps) {
         <div
           key={perm.requestId}
           className="action-card"
-          style={{ borderLeft: '3px solid #d13438' }}
+          style={{ borderLeft: '3px solid var(--ag-error)' }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <ShieldLockRegular style={{ color: '#d13438' }} />
+            <ShieldLockRegular style={{ color: 'var(--ag-error)' }} />
             <Text weight="semibold" size={200}>
               Izin Sandbox: {perm.title}
             </Text>

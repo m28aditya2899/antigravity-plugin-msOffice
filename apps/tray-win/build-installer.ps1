@@ -16,7 +16,7 @@ if (-not (Test-Path $installerCs)) {
   throw "Sumber C# Installer tidak ditemukan: $installerCs"
 }
 
-# 1. Pastikan paket shared, bridge, addin sudah ter-build
+# Pastikan paket shared, bridge, dan addin sudah ter-build
 $requiredDist = @(
   (Join-Path $RootDir 'packages\shared\dist\index.js'),
   (Join-Path $RootDir 'apps\bridge\dist\index.js'),
@@ -36,7 +36,7 @@ if ($missingDist) {
   }
 }
 
-# 2. Pastikan AntigravityOffice.exe & antigravity-office.ico tersedia terbaru
+# Pastikan AntigravityOffice.exe & antigravity-office.ico tersedia terbaru
 & (Join-Path $trayDir 'build-tray.ps1') -RootDir $RootDir
 
 New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
@@ -48,7 +48,7 @@ $zipPath = Join-Path $tempRoot 'AntigravityPayload.zip'
 try {
   New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
 
-  # Minimal root package.json agar workspace runtime resolve bersih
+  # Buat package.json minimal agar resolusi workspace runtime berjalan tanpa devDependencies
   $rootPkg = Get-Content (Join-Path $RootDir 'package.json') -Raw -Encoding UTF8 | ConvertFrom-Json
   @{
     name = $rootPkg.name
@@ -57,20 +57,18 @@ try {
     workspaces = @('packages/*', 'apps/*')
   } | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $stageDir 'package.json') -Encoding UTF8
 
-  # Copy packages/shared (tanpa __tests__)
   $sharedDst = Join-Path $stageDir 'packages\shared'
   New-Item -ItemType Directory -Force -Path $sharedDst | Out-Null
   Copy-Item (Join-Path $RootDir 'packages\shared\package.json') (Join-Path $sharedDst 'package.json') -Force
   Copy-Item (Join-Path $RootDir 'packages\shared\dist') (Join-Path $sharedDst 'dist') -Recurse -Force
   Get-ChildItem -Path (Join-Path $sharedDst 'dist') -Recurse -Directory -Filter '__tests__' | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 
-  # Copy node_modules/@antigravity-office/shared sebagai file nyata (bukan symlink)
+  # Salin file nyata alih-alih symlink workspace agar ZipFile mengekstraknya utuh
   $nmShared = Join-Path $stageDir 'node_modules\@antigravity-office\shared'
   New-Item -ItemType Directory -Force -Path $nmShared | Out-Null
   Copy-Item (Join-Path $sharedDst 'package.json') (Join-Path $nmShared 'package.json') -Force
   Copy-Item (Join-Path $sharedDst 'dist') (Join-Path $nmShared 'dist') -Recurse -Force
 
-  # Copy runtime dependency ws (+ sub-dependencies bila ada)
   $wsSrc = Join-Path $RootDir 'node_modules\ws'
   if (-not (Test-Path $wsSrc)) {
     throw "Dependensi runtime 'ws' tidak ditemukan di $wsSrc. Jalankan npm install terlebih dahulu."
@@ -79,32 +77,28 @@ try {
   New-Item -ItemType Directory -Force -Path (Split-Path $nmWs -Parent) | Out-Null
   Copy-Item $wsSrc $nmWs -Recurse -Force
 
-  # Copy apps/bridge (tanpa __tests__)
   $bridgeDst = Join-Path $stageDir 'apps\bridge'
   New-Item -ItemType Directory -Force -Path $bridgeDst | Out-Null
   Copy-Item (Join-Path $RootDir 'apps\bridge\package.json') (Join-Path $bridgeDst 'package.json') -Force
   Copy-Item (Join-Path $RootDir 'apps\bridge\dist') (Join-Path $bridgeDst 'dist') -Recurse -Force
   Get-ChildItem -Path (Join-Path $bridgeDst 'dist') -Recurse -Directory -Filter '__tests__' | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 
-  # Copy apps/addin (tanpa source maps *.map)
   $addinDst = Join-Path $stageDir 'apps\addin'
   New-Item -ItemType Directory -Force -Path $addinDst | Out-Null
   Copy-Item (Join-Path $RootDir 'apps\addin\manifest.xml') (Join-Path $addinDst 'manifest.xml') -Force
   Copy-Item (Join-Path $RootDir 'apps\addin\dist') (Join-Path $addinDst 'dist') -Recurse -Force
   Get-ChildItem -Path (Join-Path $addinDst 'dist') -Recurse -File -Filter '*.map' | Remove-Item -Force -ErrorAction SilentlyContinue
 
-  # Copy apps/tray-win runtime files
   $trayDst = Join-Path $stageDir 'apps\tray-win'
   New-Item -ItemType Directory -Force -Path $trayDst | Out-Null
   Copy-Item $appExe (Join-Path $trayDst 'AntigravityOffice.exe') -Force
   Copy-Item $icoPath (Join-Path $trayDst 'antigravity-office.ico') -Force
   Copy-Item (Join-Path $trayDir 'setup-windows.ps1') (Join-Path $trayDst 'setup-windows.ps1') -Force
 
-  # Bersihkan seluruh source map (*.map) dan __tests__ dari staged payload
+  # Hapus source map (*.map) dan __tests__ dari payload agar ukuran installer ringkas
   Get-ChildItem -Path $stageDir -Recurse -Directory -Filter '__tests__' | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
   Get-ChildItem -Path $stageDir -Recurse -File -Filter '*.map' | Remove-Item -Force -ErrorAction SilentlyContinue
 
-  # Kompres payload ke zip
   Add-Type -AssemblyName System.IO.Compression.FileSystem
   [System.IO.Compression.ZipFile]::CreateFromDirectory(
     $stageDir,
@@ -113,7 +107,6 @@ try {
     $false
   )
 
-  # Cari csc.exe (.NET Framework 4.x)
   $cscCandidates = @(
     'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe',
     'C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe'

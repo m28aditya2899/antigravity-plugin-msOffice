@@ -2,8 +2,8 @@
   <img src="apps/addin/public/assets/antigravity-icon-80.png" alt="Antigravity for Microsoft Office" width="76" height="76" />
   <h1>Antigravity for Microsoft Office</h1>
   <p>
-    Add-in resmi berbasis AI untuk <strong>Microsoft Word, Excel, dan PowerPoint</strong> di Windows Desktop<br />
-    yang terhubung langsung ke <strong>sesi langganan Google resmi (<code>agy</code> CLI)</strong> — tanpa API Key Gemini terpisah dan tanpa <em>scraping</em> cookie.
+    Add-in berbasis AI untuk <strong>Microsoft Word, Excel, dan PowerPoint</strong> di Windows Desktop<br />
+    yang terhubung langsung ke <strong>sesi langganan Google resmi (<code>agy</code> CLI)</strong>, tanpa API Key Gemini terpisah dan tanpa <em>scraping</em> cookie.
   </p>
   <p>
     <img src="https://img.shields.io/badge/version-v1.0.0-6378ff?style=flat-square" alt="Version v1.0.0" />
@@ -18,17 +18,17 @@
 
 ## Fitur Utama
 
-- **Autentikasi Langganan Google Resmi (`agy` CLI)** — Menggunakan sesi akun Google resmi Anda (`agy acp` & `agy login`), langsung membaca model, tingkat kuota, dan *reasoning effort* (`Low` – `Extra`) tanpa perlu membuat API Key.
-- **Full Access Power Tools di Office** — AI langsung mengeksekusi perubahan nyata di dokumen aktif:
+- **Autentikasi langganan Google resmi (`agy` CLI)**: menggunakan sesi akun Google resmi Anda (`agy acp` dan `agy login`) untuk membaca model, kuota, dan *reasoning effort* (`Low` sampai `Extra`) tanpa API Key.
+- **Full Access di Office**: AI mengeksekusi perubahan nyata langsung di dokumen aktif:
   - **Excel**: baca seluruh sheet/workbook, tulis nilai & rumus batch, buat sheet baru, format sel/border, buat tabel/chart, sort/clear/hapus, hingga *conditional formatting*.
   - **Word**: baca struktur dokumen, edit/ganti paragraf & HTML, sisipkan tabel, *find & replace*, *Track Changes*, komentar review, dan header/footer.
   - **PowerPoint**: buat slide baru, edit judul & isi banyak slide sekaligus, atur *speaker notes*, reorder, dan tambah/hapus shape.
-- **Direct Apply + Preview Diff + Rollback** — Mendukung eksekusi langsung (*Direct Apply*) atau peninjauan perubahan (*Preview Diff*), lengkap dengan tombol **Undo / Rollback** 1 klik.
-- **Cross-Office Hub (Lintas File)** — Hubungkan file Excel, Word, dan PowerPoint yang sedang terbuka secara *real-time*. Misalnya: analisis data dari workbook Excel untuk langsung menulis laporan di Word atau menyusun deck presentasi di PowerPoint, dengan banner aktivitas live pada file tujuan.
+- **Direct Apply, Preview Diff, dan Rollback**: mendukung eksekusi langsung (*Direct Apply*) atau peninjauan perubahan (*Preview Diff*), lengkap dengan tombol **Urungkan** 1 klik.
+- **Cross-Office Hub (Lintas File)**: hubungkan file Excel, Word, dan PowerPoint yang sedang terbuka secara langsung, misalnya memakai data workbook Excel untuk menyusun laporan Word atau presentasi PowerPoint.
 - **Aplikasi Desktop GUI & System Tray Native (`AntigravityOffice.exe`)**:
-  - Tampilan **Windows 11 Dark Fluent** modern dengan bahasa umum yang ramah pengguna.
+  - Tampilan **Windows 11 Dark Fluent** dengan bahasa umum yang jelas.
   - Berjalan senyap di System Tray dan saat **Windows Startup tanpa memunculkan jendela CMD/terminal**.
-  - Alur **Login Akun Google** & **Ganti/Keluar Akun** berjalan penuh di dalam aplikasi GUI dan browser, diakhiri halaman konfirmasi `https://localhost:3791/auth-success`.
+  - Alur **Login Akun Google** serta **Ganti/Keluar Akun** berjalan penuh di dalam aplikasi GUI dan browser, diakhiri halaman konfirmasi `https://localhost:3791/auth-success`.
 
 ## Arsitektur Sistem
 
@@ -49,13 +49,13 @@ flowchart LR
 
 ## Instalasi Cepat (1 Klik di Windows)
 
-### Opsi 1 — Unduh Installer Windows (Direkomendasikan)
+### Opsi 1: Unduh Installer Windows (Direkomendasikan)
 
 1. Unduh **`AntigravityOfficeSetup-1.0.0.exe`** dari halaman [**GitHub Releases Terbaru**](https://github.com/m28aditya2899/antigravity-plugin-msOffice/releases/latest).
 2. Jalankan installer tersebut, lalu klik **Pasang Sekarang** (tanpa perlu hak Administrator).
-3. Selesai — buka Word, Excel, atau PowerPoint untuk langsung memakai Add-in.
+3. Setelah selesai, buka Word, Excel, atau PowerPoint untuk langsung memakai Add-in.
 
-### Opsi 2 — Instalasi dari Source Code
+### Opsi 2: Instalasi dari Source Code
 
 ```powershell
 git clone https://github.com/m28aditya2899/antigravity-plugin-msOffice.git
@@ -76,7 +76,7 @@ Skrip [`install-antigravity-office.bat`](install-antigravity-office.bat) akan ot
 2. **Login Akun Google**: Jika belum masuk, klik **Login Akun Google** di Control Panel (atau lewat menu klik kanan ikon System Tray) dan selesaikan login di browser yang terbuka otomatis.
 3. **Buka di Microsoft Office**:
    - Buka **Word**, **Excel**, atau **PowerPoint**.
-   - Klik tombol **Antigravity** di tab **Home** Ribbon *(atau buka **Insert → My Add-ins → Developer Add-ins → Antigravity AI for Office**)*.
+   - Klik tombol **Antigravity** di tab **Home** Ribbon *(atau buka **Insert > My Add-ins > Developer Add-ins > Antigravity AI for Office**)*.
 4. **Hubungkan Antar File (Cross-Office Hub)**:
    - Buka dua atau lebih file Office beserta panel Antigravity-nya (mis. file Excel + file Word).
    - Klik ikon tautan (**`Hub`**) di bar bawah chat untuk menyambungkan dokumen sumber/tujuan dan beri perintah lintas file secara langsung.

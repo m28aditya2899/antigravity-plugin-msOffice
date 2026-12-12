@@ -68,7 +68,7 @@ Pengguna Microsoft Word, Excel, dan PowerPoint di Windows yang sudah berlanggana
 
 ## 5. Persyaratan Fitur (Feature Requirements)
 
-### MVP Features (Must Have — v1.0)
+### MVP Features (Must Have, v1.0)
 
 - [ ] **Google Subscription Session Auth (Zero API Key)**  
   Deteksi otomatis instalasi `agy` CLI dan status sesi login Google menggunakan perintah resmi (`agy usage --json` dan `agy models`). Jika belum login, Task Pane menampilkan tombol 1-klik **"Login dengan Akun Google"** yang memicu alur OAuth resmi `agy acp --login` di browser sistem.  
@@ -78,7 +78,7 @@ Pengguna Microsoft Word, Excel, dan PowerPoint di Windows yang sudah berlanggana
   Distribusi khusus Windows berupa installer `.exe` (NSIS) / `.msi` menggunakan **Tauri v2** yang membundel sidecar Local Bridge Node.js/TypeScript. Menyediakan fitur auto-start Windows, ikon System Tray (status koneksi, restart bridge, buka log, keluar), auto-provisioning sertifikat HTTPS localhost terpercaya di Windows Certificate Store, dan utilitas registrasi manifest add-in untuk Word, Excel, dan PowerPoint.  
   *Acceptance Criteria*: Pengguna Windows dapat menginstal dan mengaktifkan bridge + sertifikat localhost terpercaya tanpa menjalankan perintah terminal manual.
 
-- [ ] **Local Antigravity ACP Engine — Office-Only Mode (`127.0.0.1`)**  
+- [ ] **Local Antigravity ACP Engine: Office-Only Mode (`127.0.0.1`)**  
   Layanan companion lokal (HTTPS + WebSocket `wss://127.0.0.1:<port>`) yang men-spawn dan mengelola proses `agy acp --stdio --process-per-session --sandbox --include-default-customizations=false` (hanya mengaktifkan kapabilitas khusus Office di MVP, tanpa memuat custom skills/MCP eksternal user), dengan fallback stateless `agy -p --input-format stream-json --output-format stream-json` untuk quick-actions cepat.  
   *Acceptance Criteria*: Bridge hanya mengikat loopback `127.0.0.1`, memvalidasi header `Origin` secara ketat, mewajibkan pairing token lokal, dan otomatis membersihkan worker `agy` saat sesi/dokumen ditutup.
 
@@ -110,14 +110,14 @@ Pengguna Microsoft Word, Excel, dan PowerPoint di Windows yang sudah berlanggana
   Panel diagnostik 3-langkah otomatis di Task Pane untuk memeriksa: (1) Status Windows Tray Bridge & Sertifikat HTTPS, (2) Ketersediaan `agy` CLI, dan (3) Status Sesi Langganan Google, disertai tombol aksi perbaikan 1-klik.  
   *Acceptance Criteria*: Setiap kegagalan prasyarat menampilkan indikator yang tepat dan tombol aksi langsung (mis. jalankan bridge atau login Google).
 
-### Phase 2 Features (Should Have — v1.x)
+### Phase 2 Features (Should Have, v1.x)
 
 - [ ] **Integrasi Microsoft Outlook**: Drafting balasan email, ringkasan thread panjang, dan ekstraksi action items di Outlook Windows.
 - [ ] **Opt-in Antigravity Customizations (`--include-default-customizations=true`)**: Mengizinkan pengguna mengaktifkan custom skills, workflows, `/` slash commands, `@` mentions, dan MCP server eksternal Antigravity lokal dari dalam Task Pane.
 - [ ] **Multi-File / Cross-Office Workspace Context (`--add-dir`)**: Melampirkan file referensi lokal lain (mis. PDF/CSV/dokumen lain) untuk diproses bersama dokumen Office yang sedang dibuka.
 - [ ] **Auto-Update Windows Companion App**: Pembaruan otomatis untuk aplikasi Tray Companion dan sidecar Bridge.
 
-### Future Features (Nice to Have — v2.0+)
+### Future Features (Nice to Have, v2.0+)
 
 - [ ] **Unified Manifest for Microsoft 365 & Enterprise Deployment**: Migrasi ke Unified Manifest dan distribusi terpusat melalui Microsoft 365 Admin Center.
 - [ ] **Dukungan macOS Office & Office on the Web**: Perluasan lintas platform termasuk pairing bridge lokal secara opt-in untuk Office Web.
@@ -164,13 +164,13 @@ flowchart LR
 ### Detail Protokol Komunikasi & Kontrak Endpoint Bridge
 
 **REST Endpoints (`https://127.0.0.1:<port>`)**:
-- `GET /health` — Memeriksa status Windows Tray Bridge, status sertifikat, versi protokol, dan ketersediaan binary `agy` CLI.
-- `GET /auth/status` — Mengecek status sesi langganan Google melalui `agy`.
-- `POST /auth/login` — Memicu alur login Google interaktif resmi (`agy acp --login`).
-- `GET /models` — Mengambil daftar model aktif untuk akun langganan (`agy models`).
-- `GET /usage` — Mengambil sisa kuota langganan (`agy usage --json`).
-- `GET /conversations` — Mengambil daftar percakapan (`agy conversations list`) untuk dipetakan ke dokumen.
-- `POST /snapshots/rollback` — Mengembalikan state/metadata snapshot pra-eksekusi bila pengguna membatalkan perubahan batch besar.
+- `GET /health`: memeriksa status Windows Bridge, status sertifikat, versi protokol, dan ketersediaan binary `agy` CLI.
+- `GET /auth/status`: mengecek status sesi langganan Google melalui `agy`.
+- `POST /auth/login`: memicu alur login Google resmi (`agy login`).
+- `GET /models`: mengambil daftar model aktif untuk akun langganan (`agy models`).
+- `GET /usage`: mengambil sisa kuota langganan (`agy usage --json`).
+- `GET /conversations`: mengambil daftar percakapan (`agy conversations list`) untuk dipetakan ke dokumen.
+- `POST /snapshots/rollback`: mengembalikan state/metadata snapshot pra-eksekusi bila pengguna membatalkan perubahan batch besar.
 
 **WebSocket Stream (`wss://127.0.0.1:<port>/ws/session`)**:
 - Autentikasi via pairing token lokal (`Authorization: Bearer <token>` / subprotocol handshake) dan validasi header `Origin` ketat.
@@ -257,7 +257,7 @@ sequenceDiagram
 
 ---
 
-## 10. Di Luar Ruang Lingkup (Out of Scope — v1.0)
+## 10. Di Luar Ruang Lingkup (Out of Scope, v1.0)
 
 - Tidak mendukung input atau penggunaan Gemini API Key manual maupun penagihan Vertex AI pada MVP v1.0 (fokus penuh pada sesi langganan Google via `agy`).
 - Tidak melakukan *reverse-engineering* endpoint web internal Google, pencurian cookie browser, atau bypass mekanisme autentikasi/kuota langganan.
