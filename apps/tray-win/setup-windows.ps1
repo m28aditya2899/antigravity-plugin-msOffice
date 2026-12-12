@@ -158,10 +158,116 @@ $xmlText = $xmlText.Replace('https://localhost:3000/assets/', "https://localhost
 Set-Content -Path $targetManifest -Value $xmlText -Encoding UTF8
 
 $devRegRoot = 'HKCU:\Software\Microsoft\Office\16.0\WEF\Developer'
-New-Item -Path $devRegRoot -Force | Out-Null
-Set-ItemProperty -Path $devRegRoot -Name $targetManifest -Value $targetManifest -Type String
+if (Test-Path $devRegRoot) {
+  $devProps = Get-ItemProperty -Path $devRegRoot -ErrorAction SilentlyContinue
+  if ($devProps) {
+    foreach ($prop in $devProps.PSObject.Properties) {
+      if ($prop.Name -like 'PS*') { continue }
+      $valStr = if ($null -ne $prop.Value) { $prop.Value.ToString() } else { '' }
+      if ($prop.Name -like '*antigravity-office-manifest.xml*' -or
+          $prop.Name -like '*e6a3c742-9c8b-4a3e-942c-6f357e1b1001*' -or
+          $valStr -like '*antigravity-office-manifest.xml*' -or
+          $valStr -like '*e6a3c742-9c8b-4a3e-942c-6f357e1b1001*') {
+        Remove-ItemProperty -Path $devRegRoot -Name $prop.Name -ErrorAction SilentlyContinue
+      }
+    }
+  }
+}
 
-Write-Host "Manifest Office terdaftar di WEF\Developer: $targetManifest" -ForegroundColor Green
+$comDllCandidates = @(
+  (Join-Path $RootDir 'apps\office-com\AntigravityOfficeComAddin.dll'),
+  (Join-Path $RootDir 'apps\office-com\dist\AntigravityOfficeComAddin.dll')
+)
+$comDllPath = $comDllCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+$comBuildScript = Join-Path $RootDir 'apps\office-com\build-com-addin.ps1'
+if (-not $comDllPath -and (Test-Path $comBuildScript)) {
+  Write-Host 'Membangun Office COM Add-in (AntigravityOfficeComAddin.dll)...' -ForegroundColor Cyan
+  & $comBuildScript -RootDir $RootDir
+  $comDllPath = $comDllCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+}
+
+if (-not $comDllPath) {
+  throw 'AntigravityOfficeComAddin.dll tidak ditemukan untuk pendaftaran Ribbon Office.'
+}
+
+$comDllFullPath = (Resolve-Path $comDllPath).Path
+$comDllUri = 'file:///' + ($comDllFullPath -replace '\\', '/')
+$assemblyFullName = 'AntigravityOfficeComAddin, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null'
+$connectClsid = '{A7B4E2D1-8F3C-4C9A-9D5E-1F2A3B4C5D01}'
+$hostClsid = '{A7B4E2D1-8F3C-4C9A-9D5E-1F2A3B4C5D02}'
+
+$comClasses = @(
+  @{ ProgId = 'AntigravityOffice.Connect'; Clsid = $connectClsid; ClassName = 'AntigravityOfficeCom.Connect'; IsActiveX = $false },
+  @{ ProgId = 'AntigravityOffice.TaskPaneHost'; Clsid = $hostClsid; ClassName = 'AntigravityOfficeCom.TaskPaneHost'; IsActiveX = $true }
+)
+
+foreach ($cls in $comClasses) {
+  $progKeyPath = "Software\Classes\$($cls.ProgId)"
+  foreach ($view in @([Microsoft.Win32.RegistryView]::Registry64, [Microsoft.Win32.RegistryView]::Registry32)) {
+    $hkcu = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::CurrentUser, $view)
+    try {
+      $progKey = $hkcu.CreateSubKey($progKeyPath)
+      $progKey.SetValue('', $cls.ClassName)
+      $progClsidKey = $progKey.CreateSubKey('CLSID')
+      $progClsidKey.SetValue('', $cls.Clsid)
+      $progClsidKey.Close()
+      $progKey.Close()
+
+      $clsidKey = $hkcu.CreateSubKey("Software\Classes\CLSID\$($cls.Clsid)")
+      $clsidKey.SetValue('', $cls.ClassName)
+
+      $inproc = $clsidKey.CreateSubKey('InprocServer32')
+      $inproc.SetValue('', 'mscoree.dll')
+      $inproc.SetValue('ThreadingModel', 'Both')
+      $inproc.SetValue('Class', $cls.ClassName)
+      $inproc.SetValue('Assembly', $assemblyFullName)
+      $inproc.SetValue('RuntimeVersion', 'v4.0.30319')
+      $inproc.SetValue('CodeBase', $comDllUri)
+      $inprocVer = $inproc.CreateSubKey('1.0.0.0')
+      $inprocVer.SetValue('Class', $cls.ClassName)
+      $inprocVer.SetValue('Assembly', $assemblyFullName)
+      $inprocVer.SetValue('RuntimeVersion', 'v4.0.30319')
+      $inprocVer.SetValue('CodeBase', $comDllUri)
+      $inprocVer.Close()
+      $inproc.Close()
+
+      $pidKey = $clsidKey.CreateSubKey('ProgId')
+      $pidKey.SetValue('', $cls.ProgId)
+      $pidKey.Close()
+
+      $catKey = $clsidKey.CreateSubKey('Implemented Categories\{62C8FE65-4EBB-45E7-B440-6E39B2CDBF29}')
+      $catKey.Close()
+
+      if ($cls.IsActiveX) {
+        $ctrlKey = $clsidKey.CreateSubKey('Control')
+        $ctrlKey.Close()
+        $progAbleKey = $clsidKey.CreateSubKey('Programmable')
+        $progAbleKey.Close()
+        $miscKey = $clsidKey.CreateSubKey('MiscStatus')
+        $miscKey.SetValue('', '0')
+        $miscKey.Close()
+      }
+
+      $clsidKey.Close()
+    } finally {
+      $hkcu.Dispose()
+    }
+  }
+}
+
+foreach ($officeApp in @('Word', 'Excel', 'PowerPoint')) {
+  $addinReg = "HKCU:\Software\Microsoft\Office\$officeApp\Addins\AntigravityOffice.Connect"
+  New-Item -Path $addinReg -Force | Out-Null
+  Set-ItemProperty -Path $addinReg -Name 'FriendlyName' -Value 'Antigravity for Office' -Type String
+  Set-ItemProperty -Path $addinReg -Name 'Description' -Value 'Google Antigravity AI Assistant for Word, Excel, and PowerPoint' -Type String
+  Set-ItemProperty -Path $addinReg -Name 'LoadBehavior' -Value 3 -Type DWord
+
+  $resilReg = "HKCU:\Software\Microsoft\Office\16.0\$officeApp\Resiliency\DoNotDisableAddinList"
+  New-Item -Path $resilReg -Force | Out-Null
+  Set-ItemProperty -Path $resilReg -Name 'AntigravityOffice.Connect' -Value 1 -Type DWord
+}
+
+Write-Host "Office COM Add-in terdaftar permanen untuk Word, Excel, dan PowerPoint: $comDllPath" -ForegroundColor Green
 
 # Target winexe menjaga aplikasi dan Start Menu shortcut berjalan tanpa jendela console
 $trayExe = Join-Path $PSScriptRoot 'AntigravityOffice.exe'

@@ -18,5 +18,7 @@ coverage/
 Output/
 manifest-local.xml
 apps/tray-win/antigravity-office.ico
+apps/office-com/.nuget-cache/
+*.nupkg
 .DS_Store
 Thumbs.db

@@ -594,6 +594,10 @@ namespace AntigravityOfficeInstallerApp
         private const string UninstallRegPath = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\AntigravityOffice";
         private const string WefDevRegPath = "Software\\Microsoft\\Office\\16.0\\WEF\\Developer";
         private const string ManifestAddinId = "e6a3c742-9c8b-4a3e-942c-6f357e1b1001";
+        private const string ConnectProgId = "AntigravityOffice.Connect";
+        private const string TaskPaneHostProgId = "AntigravityOffice.TaskPaneHost";
+        private const string ConnectClsid = "{A7B4E2D1-8F3C-4C9A-9D5E-1F2A3B4C5D01}";
+        private const string TaskPaneHostClsid = "{A7B4E2D1-8F3C-4C9A-9D5E-1F2A3B4C5D02}";
 
         private readonly bool uninstallMode;
         private string installDir;
@@ -1525,10 +1529,33 @@ namespace AntigravityOfficeInstallerApp
                                 {
                                     Directory.CreateDirectory(parent);
                                 }
-                                using (Stream entryStream = entry.Open())
-                                using (FileStream outStream = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                                try
                                 {
-                                    entryStream.CopyTo(outStream);
+                                    using (Stream entryStream = entry.Open())
+                                    using (FileStream outStream = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                                    {
+                                        entryStream.CopyTo(outStream);
+                                    }
+                                }
+                                catch (IOException ioEx)
+                                {
+                                    if (rel.IndexOf("office-com", StringComparison.OrdinalIgnoreCase) >= 0)
+                                    {
+                                        throw new InvalidOperationException(T(
+                                            "Please close Microsoft Word, Excel, and PowerPoint before installing.",
+                                            "Tutup Microsoft Word, Excel, dan PowerPoint terlebih dahulu sebelum memasang."), ioEx);
+                                    }
+                                    throw;
+                                }
+                                catch (UnauthorizedAccessException uaEx)
+                                {
+                                    if (rel.IndexOf("office-com", StringComparison.OrdinalIgnoreCase) >= 0)
+                                    {
+                                        throw new InvalidOperationException(T(
+                                            "Please close Microsoft Word, Excel, and PowerPoint before installing.",
+                                            "Tutup Microsoft Word, Excel, dan PowerPoint terlebih dahulu sebelum memasang."), uaEx);
+                                    }
+                                    throw;
                                 }
                                 totalExtractedKB += (entry.Length + 1023) / 1024;
                                 if (count > 0 && idx % 10 == 0)
@@ -1767,6 +1794,7 @@ namespace AntigravityOfficeInstallerApp
                         "Menghapus sertifikat lokal dan cache Office..."));
                     RemoveLocalCertificates();
                     RemoveOfficeWefCacheEntries();
+                    RemoveOfficeComAddinRegistration();
 
                     SetProgress(75, T(
                         "Removing shortcuts, settings, logs, and app files...",
@@ -1958,6 +1986,64 @@ namespace AntigravityOfficeInstallerApp
             }
             catch
             {
+            }
+        }
+
+        private void RemoveOfficeComAddinRegistration()
+        {
+            string[] viewsProgIds = new string[] { ConnectProgId, TaskPaneHostProgId };
+            string[] viewsClsids = new string[] { ConnectClsid, TaskPaneHostClsid };
+            RegistryView[] views = new RegistryView[] { RegistryView.Registry64, RegistryView.Registry32 };
+
+            for (int v = 0; v < views.Length; v++)
+            {
+                try
+                {
+                    using (RegistryKey hkcu = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, views[v]))
+                    {
+                        for (int p = 0; p < viewsProgIds.Length; p++)
+                        {
+                            try { hkcu.DeleteSubKeyTree("Software\\Classes\\" + viewsProgIds[p], false); } catch { }
+                        }
+                        for (int c = 0; c < viewsClsids.Length; c++)
+                        {
+                            try { hkcu.DeleteSubKeyTree("Software\\Classes\\CLSID\\" + viewsClsids[c], false); } catch { }
+                        }
+                    }
+                }
+                catch
+                {
+                }
+            }
+
+            string[] officeApps = new string[] { "Word", "Excel", "PowerPoint" };
+            for (int i = 0; i < officeApps.Length; i++)
+            {
+                string appName = officeApps[i];
+                try
+                {
+                    Registry.CurrentUser.DeleteSubKeyTree(
+                        "Software\\Microsoft\\Office\\" + appName + "\\Addins\\" + ConnectProgId,
+                        false);
+                }
+                catch
+                {
+                }
+                try
+                {
+                    using (RegistryKey rk = Registry.CurrentUser.OpenSubKey(
+                        "Software\\Microsoft\\Office\\16.0\\" + appName + "\\Resiliency\\DoNotDisableAddinList",
+                        true))
+                    {
+                        if (rk != null)
+                        {
+                            rk.DeleteValue(ConnectProgId, false);
+                        }
+                    }
+                }
+                catch
+                {
+                }
             }
         }
 

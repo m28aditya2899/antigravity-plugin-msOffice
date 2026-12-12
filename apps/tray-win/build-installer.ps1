@@ -52,6 +52,15 @@ if (-not (Test-Path $bridgeExeSrc)) {
   throw "Binary SEA AntigravityBridge.exe tidak ditemukan: $bridgeExeSrc"
 }
 
+# Bangun Office COM Add-in + WebView2 wrapper
+$comBuildScript = Join-Path $RootDir 'apps\office-com\build-com-addin.ps1'
+Write-Host 'Membangun AntigravityOfficeComAddin.dll (COM + WebView2)...' -ForegroundColor Cyan
+& $comBuildScript -RootDir $RootDir
+$comDistDir = Join-Path $RootDir 'apps\office-com\dist'
+if (-not (Test-Path (Join-Path $comDistDir 'AntigravityOfficeComAddin.dll'))) {
+  throw "DLL COM Add-in tidak ditemukan di: $comDistDir"
+}
+
 # Pastikan AntigravityOffice.exe & antigravity-office.ico tersedia terbaru
 & (Join-Path $trayDir 'build-tray.ps1') -RootDir $RootDir
 
@@ -67,6 +76,10 @@ try {
   $bridgeDst = Join-Path $stageDir 'apps\bridge'
   New-Item -ItemType Directory -Force -Path $bridgeDst | Out-Null
   Copy-Item $bridgeExeSrc (Join-Path $bridgeDst 'AntigravityBridge.exe') -Force
+
+  $comDst = Join-Path $stageDir 'apps\office-com'
+  New-Item -ItemType Directory -Force -Path $comDst | Out-Null
+  Copy-Item (Join-Path $comDistDir '*') $comDst -Recurse -Force
 
   $addinDst = Join-Path $stageDir 'apps\addin'
   New-Item -ItemType Directory -Force -Path $addinDst | Out-Null

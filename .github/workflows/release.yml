@@ -62,7 +62,7 @@ jobs:
             "AI assistant add-in for **Microsoft Word, Microsoft Excel, and Microsoft PowerPoint** (Windows 10/11) powered by your official Google subscription (``agy``) with no separate API key.",
             "",
             "### Key Features",
-            "- **Direct Full Access**: Read & edit open Word documents, Excel workbooks, and PowerPoint presentations with **Preview Changes** & **1-click Undo**.",
+            "- **Direct Full Access & Native Ribbon**: Pinned **Antigravity** button directly on the **Home** Ribbon tab (via WebView2 COM Add-in), reading and editing Word, Excel, and PowerPoint with **Preview Changes** and **1-click Undo**.",
             "- **Cross-Office Hub**: Connect Excel, Word, and PowerPoint files together for live multi-document workflows.",
             "- **Quiet Desktop App & Bilingual UI**: Windows 11 dark Control Panel, system tray controls, in-app Google sign-in, and an **EN / ID language switcher** (English default + Bahasa Indonesia).",
             "",

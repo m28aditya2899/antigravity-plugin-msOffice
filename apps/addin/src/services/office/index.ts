@@ -6,6 +6,13 @@ import type {
   OfficeContextSnapshot,
   PendingEditProposal,
 } from '@antigravity-office/shared';
+import {
+  ComWebViewOfficeAdapter,
+  getComHostMeta,
+  isComWebViewHost,
+  resolveComDocumentTitle,
+  subscribeComSelectionChange,
+} from './comWebViewAdapter.js';
 import { ExcelOfficeAdapter } from './excelAdapter.js';
 import { BrowserMockAdapter } from './mockAdapter.js';
 import { PowerPointOfficeAdapter } from './powerpointAdapter.js';
@@ -28,6 +35,16 @@ export async function initializeOfficeHost(): Promise<{
   adapter: OfficeAdapter;
   isDarkTheme: boolean;
 }> {
+  if (isComWebViewHost()) {
+    const meta = getComHostMeta();
+    return {
+      isOfficeHost: true,
+      hostApp: meta.hostApp,
+      adapter: new ComWebViewOfficeAdapter(meta.hostApp),
+      isDarkTheme: meta.isDarkTheme,
+    };
+  }
+
   const officeGlobal = (window as unknown as { Office?: typeof Office }).Office;
   if (!officeGlobal?.onReady) {
     return {
@@ -181,6 +198,10 @@ export async function resolveDocumentTitle(
   hostApp: HostApp,
   lang: AppLanguage = 'en',
 ): Promise<string> {
+  if (isComWebViewHost()) {
+    return resolveComDocumentTitle(hostApp, lang);
+  }
+
   const fromProps = await getFileUrlAsync();
   if (fromProps) {
     return fromProps;
@@ -301,6 +322,10 @@ export function getStablePeerId(): string {
 }
 
 export function subscribeSelectionChange(handler: () => void): () => void {
+  if (isComWebViewHost()) {
+    return subscribeComSelectionChange(handler);
+  }
+
   const doc = (window as unknown as { Office?: typeof Office }).Office?.context?.document;
   if (!doc?.addHandlerAsync) {
     return () => {};

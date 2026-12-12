@@ -67,7 +67,7 @@ cd antigravity-plugin-msOffice
 .\install-antigravity-office.bat
 ```
 
-Skrip [`install-antigravity-office.bat`](install-antigravity-office.bat) memeriksa Node.js dan `agy`, memasang dependensi workspace, membangun paket, menyiapkan sertifikat lokal di `CurrentUser\Root`, mendaftarkan manifest ke `HKCU:\Software\Microsoft\Office\16.0\WEF\Developer`, mengompilasi [`AntigravityOffice.exe`](apps/tray-win/AntigravityOffice.cs), membuat shortcut Start Menu, dan menyalakan layanan latar.
+Skrip [`install-antigravity-office.bat`](install-antigravity-office.bat) memeriksa Node.js dan `agy`, memasang dependensi workspace, membangun paket, menyiapkan sertifikat lokal di `CurrentUser\Root`, membangun add-in Office COM + WebView2 (`AntigravityOfficeComAddin.dll`) untuk Word, Excel, dan PowerPoint serta mendaftarkannya per-user di `HKCU`, mengompilasi [`AntigravityOffice.exe`](apps/tray-win/AntigravityOffice.cs), membuat shortcut Start Menu, dan menyalakan layanan latar.
 
 ## Cara Menggunakan
 
@@ -75,7 +75,7 @@ Skrip [`install-antigravity-office.bat`](install-antigravity-office.bat) memerik
 2. **Masuk Akun Google**: Klik **Login Akun Google** / **Sign in to Google** di aplikasi desktop (atau lewat menu System Tray) lalu selesaikan login di browser.
 3. **Buka di Microsoft Office**:
    - Buka **Word**, **Excel**, atau **PowerPoint**.
-   - Klik tombol **Antigravity** di tab **Home** Ribbon *(atau buka **Insert > My Add-ins > Developer Add-ins > Antigravity AI for Office**)*.
+   - Klik tombol **Antigravity** langsung di tab **Home** Ribbon (otomatis tampil permanen tanpa lewat Developer Add-ins).
 4. **Ganti Bahasa Kapan Saja (`EN` / `ID`)**: Klik tombol **`EN` / `ID`** di bar bawah panel chat Office, di bagian atas aplikasi desktop, di menu System Tray, atau di installer. Default awal memakai Bahasa Inggris.
 5. **Hubungkan Antar File**:
    - Buka dua atau lebih file Office dan nyalakan panel Antigravity di masing-masing file.
@@ -113,6 +113,7 @@ npm run build:installer
 | [`packages/shared`](packages/shared) | Tipe protokol WebSocket/REST, skema aksi Office & Hub Lintas File, serta sanitasi XML. |
 | [`apps/bridge`](apps/bridge) | Server HTTPS/WSS lokal (`127.0.0.1:3791` & `::1`), klien `agy acp`, `OfficeHub`, `SnapshotStore`, pengaturan bahasa, dan halaman `/auth-success`. |
 | [`apps/addin`](apps/addin) | Antarmuka Task Pane Office (React 19 + Vite) dengan dukungan EN/ID, manifest Multi-Host (`manifest.xml`), ikon, serta adapter `Excel.run`, `Word.run`, dan `PowerPoint.run`. |
+| [`apps/office-com`](apps/office-com) | Add-in COM Office per-user dengan host Microsoft Edge WebView2 (`Connect.cs`, `TaskPaneHost.cs`, `OfficeAutomationEngine.cs`) yang menampilkan tombol permanen **Antigravity** di tab **Home** Ribbon Word, Excel, dan PowerPoint. |
 | [`apps/tray-win`](apps/tray-win) | Aplikasi desktop & System Tray Windows (`AntigravityOffice.cs`), installer/uninstaller GUI (`AntigravityOfficeInstaller.cs`, `build-installer.ps1`), `build-tray.ps1`, dan `setup-windows.ps1`. |
 | [`README.md`](README.md) | Dokumentasi versi Bahasa Inggris (utama). |
 | [`PRD.md`](PRD.md) | Dokumen spesifikasi produk & arsitektur lengkap. |

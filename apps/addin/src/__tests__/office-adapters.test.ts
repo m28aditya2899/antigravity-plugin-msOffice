@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import { extractFileNameFromUrl } from '../services/office/index.js';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  ComWebViewOfficeAdapter,
+  isComWebViewHost,
+  resolveComDocumentTitle,
+  subscribeComSelectionChange,
+} from '../services/office/comWebViewAdapter.js';
+import { extractFileNameFromUrl, initializeOfficeHost } from '../services/office/index.js';
 import { BrowserMockAdapter } from '../services/office/mockAdapter.js';
 
 describe('Office host mock adapters (Word, Excel, PowerPoint)', () => {
@@ -161,5 +167,135 @@ describe('Office host mock adapters (Word, Excel, PowerPoint)', () => {
       extractFileNameFromUrl('https://contoso.sharepoint.com/sites/docs/Penjualan_2026.xlsx?web=1'),
     ).toBe('Penjualan_2026.xlsx');
     expect(extractFileNameFromUrl('')).toBeNull();
+  });
+});
+
+describe('ComWebViewOfficeAdapter (Native Office COM + WebView2)', () => {
+  const globalWithWindow = globalThis as { window?: unknown };
+  const originalWindow = globalWithWindow.window;
+
+  afterEach(() => {
+    if (originalWindow === undefined) {
+      delete globalWithWindow.window;
+    } else {
+      globalWithWindow.window = originalWindow;
+    }
+  });
+
+  function installMockWebView(
+    hostApp: 'word' | 'excel' | 'powerpoint',
+    handler: (method: string, params: Record<string, unknown>) => unknown,
+  ) {
+    const listeners = new Set<(ev: { data: unknown }) => void>();
+    const webview = {
+      postMessage: (raw: unknown) => {
+        const req = JSON.parse(String(raw)) as {
+          id: string;
+          method: string;
+          params?: Record<string, unknown>;
+        };
+        queueMicrotask(() => {
+          try {
+            const result = handler(req.method, req.params ?? {});
+            const response = { type: 'rpc.response', id: req.id, ok: true, result };
+            for (const listener of listeners) {
+              listener({ data: response });
+            }
+          } catch (err) {
+            const response = {
+              type: 'rpc.response',
+              id: req.id,
+              ok: false,
+              error: err instanceof Error ? err.message : String(err),
+            };
+            for (const listener of listeners) {
+              listener({ data: response });
+            }
+          }
+        });
+      },
+      addEventListener: (_type: 'message', listener: (ev: { data: unknown }) => void) => {
+        listeners.add(listener);
+      },
+      removeEventListener: (_type: 'message', listener: (ev: { data: unknown }) => void) => {
+        listeners.delete(listener);
+      },
+    };
+
+    globalWithWindow.window = {
+      __ANTIGRAVITY_COM_HOST__: { hostApp, isDarkTheme: true, version: '1.0.0' },
+      location: { search: `?com=1&host=${hostApp}` },
+      chrome: { webview },
+    };
+
+    return {
+      emitEvent: (event: string) => {
+        for (const listener of listeners) {
+          listener({ data: JSON.stringify({ type: 'event', event }) });
+        }
+      },
+    };
+  }
+
+  it('detects COM host immediately in initializeOfficeHost and round-trips RPC calls', async () => {
+    const mock = installMockWebView('excel', (method, params) => {
+      if (method === 'office.readContext') {
+        return {
+          hostApp: 'excel',
+          scope: params.scope,
+          addressOrSectionRef: 'Sheet1!A1:B2 | Workbook (1 sheet)',
+          content: '=== SHEET: Sheet1 ===\nRow 1: A1="Sales"',
+          tokenEstimate: 12,
+        };
+      }
+      if (method === 'office.getSelectionLabel') {
+        return { hostApp: 'excel', address: 'Sheet1!B2:D5' };
+      }
+      if (method === 'office.getDocumentTitle') {
+        return { hostApp: 'excel', title: 'Laporan_2026.xlsx' };
+      }
+      if (method === 'office.applyProposal') {
+        return { applied: true };
+      }
+      if (method === 'office.rollback') {
+        return true;
+      }
+      return null;
+    });
+
+    expect(isComWebViewHost()).toBe(true);
+    const host = await initializeOfficeHost();
+    expect(host.isOfficeHost).toBe(true);
+    expect(host.hostApp).toBe('excel');
+    expect(host.isDarkTheme).toBe(true);
+    expect(host.adapter).toBeInstanceOf(ComWebViewOfficeAdapter);
+
+    const snap = await host.adapter.readContext('workbook');
+    expect(snap.content).toContain('Sales');
+    expect(await host.adapter.getSelectionLabel()).toBe('B2:D5 selected');
+    expect(await resolveComDocumentTitle('excel', 'id')).toBe('Laporan_2026.xlsx');
+
+    await host.adapter.applyProposal({
+      proposalId: 'p-com-1',
+      hostApp: 'excel',
+      applyMode: 'direct',
+      actionType: 'excel_write_batch',
+      summary: 'Update A1',
+      targetRef: 'A1',
+      diffPreview: '',
+      payload: { writes: [{ rangeAddress: 'A1', values: [['Updated']] }] },
+      status: 'pending',
+    });
+    expect(await host.adapter.rollback()).toBe(true);
+
+    let selectionEvents = 0;
+    const unsub = subscribeComSelectionChange(() => {
+      selectionEvents += 1;
+    });
+    mock.emitEvent('selectionChanged');
+    expect(selectionEvents).toBe(1);
+    unsub();
+    mock.emitEvent('selectionChanged');
+    expect(selectionEvents).toBe(1);
   });
 });

@@ -67,7 +67,7 @@ cd antigravity-plugin-msOffice
 .\install-antigravity-office.bat
 ```
 
-[`install-antigravity-office.bat`](install-antigravity-office.bat) checks Node.js and `agy`, installs dependencies, builds all packages, trusts a local HTTPS certificate in `CurrentUser\Root`, registers the add-in manifest under `HKCU:\Software\Microsoft\Office\16.0\WEF\Developer`, compiles [`AntigravityOffice.exe`](apps/tray-win/AntigravityOffice.cs), creates the Start Menu shortcut, enables background auto-start, and starts the app.
+[`install-antigravity-office.bat`](install-antigravity-office.bat) checks Node.js and `agy`, installs dependencies, builds all packages, trusts a local HTTPS certificate in `CurrentUser\Root`, compiles the native Office COM + WebView2 add-in (`AntigravityOfficeComAddin.dll`) for Word, Excel, and PowerPoint, registers it per-user under `HKCU`, compiles [`AntigravityOffice.exe`](apps/tray-win/AntigravityOffice.cs), creates the Start Menu shortcut, enables background auto-start, and starts the app.
 
 ## Getting Started
 
@@ -75,7 +75,7 @@ cd antigravity-plugin-msOffice
 2. **Sign In with Google**: Click **Sign in to Google** inside the desktop app (or from the tray menu) and finish signing in via your browser.
 3. **Open in Microsoft Office**:
    - Open **Word**, **Excel**, or **PowerPoint**.
-   - Click **Antigravity** on the **Home** Ribbon tab *(or via **Insert > My Add-ins > Developer Add-ins > Antigravity AI for Office**)*.
+   - Click **Antigravity** directly on the **Home** Ribbon tab (no Developer Add-ins menu required).
 4. **Switch Language Anytime (`EN` / `ID`)**: Use the **`EN | ID`** switcher in the bottom bar of the Office task pane, in the desktop app header, in the tray menu, or in the installer. English is the default.
 5. **Connect Multiple Office Files**:
    - Open two or more Office files and launch Antigravity in each (for example, an Excel sheet and a Word report).
@@ -113,6 +113,7 @@ npm run build:installer
 | [`packages/shared`](packages/shared) | Shared WebSocket/REST protocol types, Office & Cross-Office Hub action schemas, and XML context sanitization. |
 | [`apps/bridge`](apps/bridge) | Local HTTPS/WSS server (`127.0.0.1:3791` & `::1`), `agy acp` JSON-RPC client, `OfficeHub`, `SnapshotStore`, preferences endpoint, and `/auth-success` page. |
 | [`apps/addin`](apps/addin) | Office Task Pane UI (React 19 + Vite) with EN/ID i18n, Multi-Host manifest (`manifest.xml`), icons, and `Excel.run` / `Word.run` / `PowerPoint.run` adapters. |
+| [`apps/office-com`](apps/office-com) | Native per-user Office COM Add-in + Microsoft Edge WebView2 host (`Connect.cs`, `TaskPaneHost.cs`, `OfficeAutomationEngine.cs`) that adds the permanent **Antigravity** button to the Word, Excel, and PowerPoint **Home** Ribbon tab. |
 | [`apps/tray-win`](apps/tray-win) | Native Windows GUI & System Tray app (`AntigravityOffice.cs`), standalone GUI Installer/Uninstaller (`AntigravityOfficeInstaller.cs`, `build-installer.ps1`), builder `build-tray.ps1`, and Windows setup script `setup-windows.ps1`. |
 | [`README.id.md`](README.id.md) | Indonesian translation of this documentation. |
 | [`PRD.md`](PRD.md) | Full product requirements and architecture specification. |
