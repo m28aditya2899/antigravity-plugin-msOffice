@@ -110,6 +110,14 @@ export function HealthGate(props: HealthGateProps) {
         ) : null}
 
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          {bridgeOk && !agyOk ? (
+            <Button
+              appearance="primary"
+              onClick={() => window.open('https://antigravity.google', '_blank', 'noopener,noreferrer')}
+            >
+              {t.downloadAgyBtn}
+            </Button>
+          ) : null}
           {bridgeOk && agyOk && !authOk ? (
             <Button
               appearance="primary"

@@ -13,7 +13,7 @@ Write-Host '=== Antigravity for Microsoft Office (Windows Setup) ===' -Foregroun
 
 # Hentikan layanan lama sebelum setup agar cert & build terbaru langsung terpakai
 try {
-  Get-Process -Name 'AntigravityOffice','AntigravityOfficeTray' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  Get-Process -Name 'AntigravityOffice','AntigravityOfficeTray','AntigravityBridge' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   $trayProcs = Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
     Where-Object { $_.CommandLine -like '*AntigravityOfficeTray.ps1*' }
   foreach ($tp in $trayProcs) {
@@ -27,8 +27,13 @@ try {
   }
 } catch {}
 
-if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-  throw 'Node.js 22+ tidak ditemukan di PATH. Pasang Node.js terlebih dahulu.'
+$standaloneBridgeCandidates = @(
+  (Join-Path $RootDir 'apps\bridge\AntigravityBridge.exe'),
+  (Join-Path $RootDir 'apps\bridge\dist-sea\AntigravityBridge.exe')
+)
+$hasStandaloneBridge = [bool]($standaloneBridgeCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1)
+if (-not $hasStandaloneBridge -and -not (Get-Command node -ErrorAction SilentlyContinue)) {
+  throw 'Node.js 22+ atau runtime AntigravityBridge.exe tidak ditemukan. Pasang Node.js atau gunakan installer rilis terbaru.'
 }
 
 $agyExe = $null

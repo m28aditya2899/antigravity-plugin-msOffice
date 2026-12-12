@@ -1759,7 +1759,7 @@ namespace AntigravityOfficeApp
             pollTimer.Tick += OnPollTimerTick;
             pollTimer.Start();
 
-            if (!File.Exists(this.bridgeEntry))
+            if (ResolveBridgeExePath() == null && !File.Exists(this.bridgeEntry))
             {
                 lastKnownActive = false;
                 lastHealthErrorKind = HealthErrorKind.MissingFiles;
@@ -2393,6 +2393,23 @@ namespace AntigravityOfficeApp
             base.OnFormClosing(e);
         }
 
+        private string ResolveBridgeExePath()
+        {
+            string[] candidates = new string[]
+            {
+                Path.Combine(rootDir, "apps", "bridge", "AntigravityBridge.exe"),
+                Path.Combine(rootDir, "apps", "bridge", "dist-sea", "AntigravityBridge.exe")
+            };
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                if (File.Exists(candidates[i]))
+                {
+                    return candidates[i];
+                }
+            }
+            return null;
+        }
+
         private string ResolveNodeExecutable()
         {
             string[] candidates = new string[]
@@ -2426,6 +2443,27 @@ namespace AntigravityOfficeApp
 
         private int FindRunningBridgePid()
         {
+            try
+            {
+                Process[] seaProcs = Process.GetProcessesByName("AntigravityBridge");
+                for (int i = 0; i < seaProcs.Length; i++)
+                {
+                    try
+                    {
+                        if (!seaProcs[i].HasExited)
+                        {
+                            return seaProcs[i].Id;
+                        }
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+            catch
+            {
+            }
+
             try
             {
                 string query = "SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name = 'node.exe'";
@@ -2500,7 +2538,8 @@ namespace AntigravityOfficeApp
             userStopped = false;
             lastHealthErrorKind = HealthErrorKind.None;
             lastHealthErrorDetail = null;
-            if (!File.Exists(bridgeEntry))
+            string bridgeExe = ResolveBridgeExePath();
+            if (bridgeExe == null && !File.Exists(bridgeEntry))
             {
                 lastKnownActive = false;
                 lastHealthErrorKind = HealthErrorKind.MissingFiles;
@@ -2517,8 +2556,16 @@ namespace AntigravityOfficeApp
             try
             {
                 ProcessStartInfo psi = new ProcessStartInfo();
-                psi.FileName = ResolveNodeExecutable();
-                psi.Arguments = "\"" + bridgeEntry + "\"";
+                if (bridgeExe != null)
+                {
+                    psi.FileName = bridgeExe;
+                    psi.Arguments = "";
+                }
+                else
+                {
+                    psi.FileName = ResolveNodeExecutable();
+                    psi.Arguments = "\"" + bridgeEntry + "\"";
+                }
                 psi.WorkingDirectory = rootDir;
                 psi.UseShellExecute = false;
                 psi.CreateNoWindow = true;
@@ -2588,6 +2635,28 @@ namespace AntigravityOfficeApp
                 {
                 }
                 bridgeProc = null;
+            }
+
+            try
+            {
+                Process[] seaProcs = Process.GetProcessesByName("AntigravityBridge");
+                for (int i = 0; i < seaProcs.Length; i++)
+                {
+                    try
+                    {
+                        if (!seaProcs[i].HasExited)
+                        {
+                            seaProcs[i].Kill();
+                            seaProcs[i].WaitForExit(2000);
+                        }
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+            catch
+            {
             }
 
             for (int attempt = 0; attempt < 2; attempt++)

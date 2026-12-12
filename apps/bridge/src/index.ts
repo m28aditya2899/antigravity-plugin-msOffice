@@ -1,3 +1,4 @@
+import { startMcpStdioServer } from './office-mcp.js';
 import { startBridgeServer } from './server.js';
 
 async function main(): Promise<void> {
@@ -25,4 +26,8 @@ async function main(): Promise<void> {
   }
 }
 
-main();
+if (process.argv.includes('--mcp')) {
+  startMcpStdioServer();
+} else {
+  void main();
+}

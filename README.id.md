@@ -47,8 +47,9 @@ flowchart LR
 
 1. **Windows 10 / Windows 11 (64-bit)** dengan Microsoft WebView2 Runtime.
 2. **Microsoft Word, Excel, dan/atau PowerPoint Desktop** (Microsoft 365 atau Office 2021+).
-3. **Node.js 22+ LTS**.
-4. **Aplikasi Google Antigravity (`agy`)** terpasang di komputer (`%LOCALAPPDATA%\agy\bin\agy.exe` atau di `PATH`).
+3. **Aplikasi Google Antigravity (`agy`)** terpasang di komputer (`%LOCALAPPDATA%\agy\bin\agy.exe` atau di `PATH`).
+
+> Menggunakan **Installer Windows** tidak memerlukan instalasi **Node.js**. Mesin layanan latar (`AntigravityBridge.exe`) sudah tertanam mandiri di dalam aplikasi. Node.js 22+ hanya diperlukan jika Anda menjalankan atau membangun langsung dari source code.
 
 ## Instalasi Cepat di Windows (1 Klik)
 
@@ -94,6 +95,9 @@ npm run typecheck
 
 # Jalankan seluruh unit & integration test (Vitest)
 npm run test
+
+# Bangun executable bridge mandiri (AntigravityBridge.exe via Node.js SEA)
+npm run build:sea
 
 # Kompilasi ulang Aplikasi Desktop Windows (.NET Framework csc.exe)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\apps\tray-win\build-tray.ps1

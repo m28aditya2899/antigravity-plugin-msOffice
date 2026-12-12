@@ -192,7 +192,7 @@ function sendJsonRpc(msg: Record<string, unknown>): void {
   process.stdout.write(`${JSON.stringify(msg)}\n`);
 }
 
-function startMcpStdioServer(): void {
+export function startMcpStdioServer(): void {
   const rl = readline.createInterface({
     input: process.stdin,
     crlfDelay: Infinity,
@@ -291,4 +291,7 @@ function startMcpStdioServer(): void {
   });
 }
 
-startMcpStdioServer();
+const entryArg = process.argv[1] ?? '';
+if (/office-mcp\.(js|ts)$/i.test(entryArg)) {
+  startMcpStdioServer();
+}

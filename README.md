@@ -47,8 +47,9 @@ flowchart LR
 
 1. **Windows 10 or Windows 11 (64-bit)** with Microsoft WebView2 Runtime.
 2. **Microsoft Word, Excel, and/or PowerPoint Desktop** (Microsoft 365 or Office 2021+).
-3. **Node.js 22+ LTS**.
-4. **Google Antigravity (`agy`)** installed on your PC (`%LOCALAPPDATA%\agy\bin\agy.exe` or on `PATH`).
+3. **Google Antigravity (`agy`)** installed on your PC (`%LOCALAPPDATA%\agy\bin\agy.exe` or on `PATH`).
+
+> Using the Windows Installer requires **no Node.js installation**. The background engine (`AntigravityBridge.exe`) is already bundled standalone inside the setup app. Node.js 22+ is only needed if you build or run directly from source code.
 
 ## Quick Setup on Windows (1 Click)
 
@@ -94,6 +95,9 @@ npm run typecheck
 
 # Run unit and integration tests (Vitest)
 npm run test
+
+# Build standalone bridge executable (AntigravityBridge.exe via Node.js SEA)
+npm run build:sea
 
 # Recompile the Windows Desktop App (.NET Framework csc.exe)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\apps\tray-win\build-tray.ps1

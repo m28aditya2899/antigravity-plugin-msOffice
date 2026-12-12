@@ -599,7 +599,6 @@ namespace AntigravityOfficeInstallerApp
         private readonly string installDir;
         private readonly float dpiScale = 1.0F;
         private string currentLang = "en";
-        private bool hasNodeCached;
         private bool hasAgyCached;
         private Icon appIcon;
         private Image logoImage;
@@ -820,7 +819,6 @@ namespace AntigravityOfficeInstallerApp
             checkCard.CornerRadius = S(14);
             Controls.Add(checkCard);
 
-            hasNodeCached = ResolveNodeExecutable() != null;
             hasAgyCached = ResolveAgyExecutable() != null;
 
             nodeRow = new InlineStatusRow();
@@ -873,7 +871,7 @@ namespace AntigravityOfficeInstallerApp
 
             statusLabel = new Label();
             statusLabel.Font = new Font("Segoe UI", 8.75F, FontStyle.Regular);
-            statusLabel.ForeColor = hasNodeCached ? textSecondary : Color.FromArgb(253, 230, 138);
+            statusLabel.ForeColor = hasAgyCached ? textSecondary : Color.FromArgb(253, 230, 138);
             statusLabel.BackColor = Color.Transparent;
             statusLabel.TextAlign = ContentAlignment.MiddleLeft;
             statusLabel.Location = new Point(pad, S(338));
@@ -1029,10 +1027,8 @@ namespace AntigravityOfficeInstallerApp
                 if (nodeRow != null)
                 {
                     nodeRow.SetStatus(
-                        hasNodeCached
-                            ? T("Node.js is installed and ready", "Node.js sudah terpasang dan siap")
-                            : T("Node.js not found (install Node.js 22+ LTS)", "Node.js belum ditemukan (pasang Node.js 22+ LTS)"),
-                        hasNodeCached ? Color.FromArgb(34, 197, 94) : Color.FromArgb(245, 158, 11),
+                        T("Built-in Office AI engine (no Node.js required)", "Mesin AI Office bawaan (tanpa perlu Node.js)"),
+                        Color.FromArgb(34, 197, 94),
                         textPrimary);
                 }
                 if (agyRow != null)
@@ -1040,7 +1036,7 @@ namespace AntigravityOfficeInstallerApp
                     agyRow.SetStatus(
                         hasAgyCached
                             ? T("Google Antigravity app is ready", "Aplikasi Google Antigravity sudah siap")
-                            : T("Google Antigravity app was not found", "Aplikasi Google Antigravity belum ditemukan"),
+                            : T("Google Antigravity not found (required for Google sign-in)", "Aplikasi Google Antigravity belum ditemukan (diperlukan untuk login)"),
                         hasAgyCached ? Color.FromArgb(34, 197, 94) : Color.FromArgb(245, 158, 11),
                         textPrimary);
                 }
@@ -1070,9 +1066,9 @@ namespace AntigravityOfficeInstallerApp
                 }
                 if (statusLabel != null && !busy && !completed)
                 {
-                    statusLabel.Text = hasNodeCached
+                    statusLabel.Text = hasAgyCached
                         ? T("Ready to install without Administrator rights.", "Siap memasang tanpa memerlukan hak Administrator.")
-                        : T("Warning: install Node.js 22+ so the background service can run.", "Peringatan: pasang Node.js 22+ agar layanan lokal dapat berjalan.");
+                        : T("Note: install Google Antigravity (antigravity.google) to sign in later.", "Catatan: pasang Google Antigravity (antigravity.google) untuk login akun.");
                 }
                 if (primaryBtn != null)
                 {
@@ -1119,23 +1115,6 @@ namespace AntigravityOfficeInstallerApp
                     cancelBtn.Text = T("Cancel", "Batal");
                 }
             }
-        }
-
-        private string ResolveNodeExecutable()
-        {
-            string[] fixedPaths = new string[]
-            {
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "nodejs", "node.exe"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "nodejs", "node.exe")
-            };
-            for (int i = 0; i < fixedPaths.Length; i++)
-            {
-                if (File.Exists(fixedPaths[i]))
-                {
-                    return fixedPaths[i];
-                }
-            }
-            return FindInPath("node.exe");
         }
 
         private string ResolveAgyExecutable()
@@ -1198,7 +1177,7 @@ namespace AntigravityOfficeInstallerApp
 
         private void StopExistingServices()
         {
-            string[] procNames = new string[] { "AntigravityOffice", "AntigravityOfficeTray" };
+            string[] procNames = new string[] { "AntigravityOffice", "AntigravityOfficeTray", "AntigravityBridge" };
             for (int i = 0; i < procNames.Length; i++)
             {
                 try

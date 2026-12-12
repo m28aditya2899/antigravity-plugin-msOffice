@@ -48,6 +48,7 @@ export interface AddinStrings {
     accountMissing: string;
     signInOpening: string;
     signInBtn: string;
+    downloadAgyBtn: string;
     retryBtn: string;
   };
   welcome: {
@@ -147,6 +148,7 @@ const EN_STRINGS: AddinStrings = {
     accountMissing: 'Please sign in with your subscribed Google account.',
     signInOpening: 'Opening Google Sign-In...',
     signInBtn: 'Sign in with Google',
+    downloadAgyBtn: 'Download Google Antigravity',
     retryBtn: 'Check Again',
   },
   welcome: {
@@ -315,6 +317,7 @@ const ID_STRINGS: AddinStrings = {
     accountMissing: 'Silakan masuk dengan akun Google berlangganan.',
     signInOpening: 'Membuka Login Google...',
     signInBtn: 'Masuk dengan Akun Google',
+    downloadAgyBtn: 'Unduh Google Antigravity',
     retryBtn: 'Periksa Ulang',
   },
   welcome: {

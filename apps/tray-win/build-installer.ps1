@@ -36,6 +36,22 @@ if ($missingDist) {
   }
 }
 
+# Pastikan AntigravityBridge.exe (Node.js SEA) terbaru dibangun sebelum pengemasan
+$bridgeExeSrc = Join-Path $RootDir 'apps\bridge\dist-sea\AntigravityBridge.exe'
+Write-Host 'Membangun AntigravityBridge.exe standalone (Node.js SEA)...' -ForegroundColor Cyan
+Push-Location $RootDir
+try {
+  & npm run build:sea
+  if ($LASTEXITCODE -ne 0) {
+    throw 'npm run build:sea gagal.'
+  }
+} finally {
+  Pop-Location
+}
+if (-not (Test-Path $bridgeExeSrc)) {
+  throw "Binary SEA AntigravityBridge.exe tidak ditemukan: $bridgeExeSrc"
+}
+
 # Pastikan AntigravityOffice.exe & antigravity-office.ico tersedia terbaru
 & (Join-Path $trayDir 'build-tray.ps1') -RootDir $RootDir
 
@@ -48,40 +64,9 @@ $zipPath = Join-Path $tempRoot 'AntigravityPayload.zip'
 try {
   New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
 
-  # Buat package.json minimal agar resolusi workspace runtime berjalan tanpa devDependencies
-  $rootPkg = Get-Content (Join-Path $RootDir 'package.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-  @{
-    name = $rootPkg.name
-    version = $Version
-    private = $true
-    workspaces = @('packages/*', 'apps/*')
-  } | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $stageDir 'package.json') -Encoding UTF8
-
-  $sharedDst = Join-Path $stageDir 'packages\shared'
-  New-Item -ItemType Directory -Force -Path $sharedDst | Out-Null
-  Copy-Item (Join-Path $RootDir 'packages\shared\package.json') (Join-Path $sharedDst 'package.json') -Force
-  Copy-Item (Join-Path $RootDir 'packages\shared\dist') (Join-Path $sharedDst 'dist') -Recurse -Force
-  Get-ChildItem -Path (Join-Path $sharedDst 'dist') -Recurse -Directory -Filter '__tests__' | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-
-  # Salin file nyata alih-alih symlink workspace agar ZipFile mengekstraknya utuh
-  $nmShared = Join-Path $stageDir 'node_modules\@antigravity-office\shared'
-  New-Item -ItemType Directory -Force -Path $nmShared | Out-Null
-  Copy-Item (Join-Path $sharedDst 'package.json') (Join-Path $nmShared 'package.json') -Force
-  Copy-Item (Join-Path $sharedDst 'dist') (Join-Path $nmShared 'dist') -Recurse -Force
-
-  $wsSrc = Join-Path $RootDir 'node_modules\ws'
-  if (-not (Test-Path $wsSrc)) {
-    throw "Dependensi runtime 'ws' tidak ditemukan di $wsSrc. Jalankan npm install terlebih dahulu."
-  }
-  $nmWs = Join-Path $stageDir 'node_modules\ws'
-  New-Item -ItemType Directory -Force -Path (Split-Path $nmWs -Parent) | Out-Null
-  Copy-Item $wsSrc $nmWs -Recurse -Force
-
   $bridgeDst = Join-Path $stageDir 'apps\bridge'
   New-Item -ItemType Directory -Force -Path $bridgeDst | Out-Null
-  Copy-Item (Join-Path $RootDir 'apps\bridge\package.json') (Join-Path $bridgeDst 'package.json') -Force
-  Copy-Item (Join-Path $RootDir 'apps\bridge\dist') (Join-Path $bridgeDst 'dist') -Recurse -Force
-  Get-ChildItem -Path (Join-Path $bridgeDst 'dist') -Recurse -Directory -Filter '__tests__' | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+  Copy-Item $bridgeExeSrc (Join-Path $bridgeDst 'AntigravityBridge.exe') -Force
 
   $addinDst = Join-Path $stageDir 'apps\addin'
   New-Item -ItemType Directory -Force -Path $addinDst | Out-Null

@@ -42,8 +42,57 @@ import {
 import { OfficeHub } from './hub.js';
 import { SnapshotStore } from './snapshot-store.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+function isRunningAsSea(): boolean {
+  try {
+    const getBuiltin = (
+      process as unknown as {
+        getBuiltinModule?: (id: string) => { isSea?: () => boolean } | undefined;
+      }
+    ).getBuiltinModule;
+    return Boolean(getBuiltin?.('node:sea')?.isSea?.());
+  } catch {
+    return false;
+  }
+}
+
+function resolveModuleDir(): string {
+  if (typeof __dirname === 'string' && __dirname.length > 0) {
+    return __dirname;
+  }
+  try {
+    if (typeof import.meta !== 'undefined' && import.meta.url) {
+      return path.dirname(fileURLToPath(import.meta.url));
+    }
+  } catch {
+    // ignore in CJS SEA bundle
+  }
+  return path.dirname(process.execPath);
+}
+
+function resolveAddinDistDir(explicitDir: string | undefined, moduleDir: string): string {
+  if (explicitDir) {
+    return explicitDir;
+  }
+  if (process.env.ANTIGRAVITY_OFFICE_ADDIN_DIR) {
+    return process.env.ANTIGRAVITY_OFFICE_ADDIN_DIR;
+  }
+  const execDir = path.dirname(process.execPath);
+  const candidates = [
+    path.resolve(execDir, '../addin/dist'),
+    path.resolve(execDir, '../../addin/dist'),
+    path.resolve(execDir, 'apps/addin/dist'),
+    path.resolve(process.cwd(), 'apps/addin/dist'),
+    path.resolve(moduleDir, '../../addin/dist'),
+  ];
+  for (const dir of candidates) {
+    if (fs.existsSync(path.join(dir, 'index.html'))) {
+      return dir;
+    }
+  }
+  return path.resolve(moduleDir, '../../addin/dist');
+}
+
+const MODULE_DIR = resolveModuleDir();
 
 export interface BridgeDeps {
   checkAuthStatus?: typeof checkAgyAuthStatus;
@@ -523,8 +572,7 @@ export async function startBridgeServer(opts?: {
   const ipcAddress = ipcServer.address() as { port: number };
   const ipcPort = ipcAddress.port;
 
-  const addinDistDir =
-    opts?.addinDistDir ?? path.resolve(__dirname, '../../addin/dist');
+  const addinDistDir = resolveAddinDistDir(opts?.addinDistDir, MODULE_DIR);
 
   const requestHandler: http.RequestListener = async (req, res) => {
     const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
@@ -802,21 +850,32 @@ export async function startBridgeServer(opts?: {
           });
 
           await acpClient.initialize();
-          const officeMcpPath = path.resolve(__dirname, 'office-mcp.js');
-          const mcpServers: AcpMcpServerEntry[] = fs.existsSync(officeMcpPath)
+          const runningAsSea = isRunningAsSea();
+          const officeMcpPath = path.resolve(MODULE_DIR, 'office-mcp.js');
+          const mcpEnv = [
+            { name: 'ANTIGRAVITY_OFFICE_IPC_URL', value: `http://127.0.0.1:${ipcPort}` },
+            { name: 'ANTIGRAVITY_OFFICE_IPC_TOKEN', value: ipcToken },
+            { name: 'ANTIGRAVITY_OFFICE_WS_KEY', value: wsKey },
+          ];
+          const mcpServers: AcpMcpServerEntry[] = runningAsSea
             ? [
                 {
                   name: 'office-tools',
                   command: process.execPath,
-                  args: [officeMcpPath],
-                  env: [
-                    { name: 'ANTIGRAVITY_OFFICE_IPC_URL', value: `http://127.0.0.1:${ipcPort}` },
-                    { name: 'ANTIGRAVITY_OFFICE_IPC_TOKEN', value: ipcToken },
-                    { name: 'ANTIGRAVITY_OFFICE_WS_KEY', value: wsKey },
-                  ],
+                  args: ['--mcp'],
+                  env: mcpEnv,
                 },
               ]
-            : [];
+            : fs.existsSync(officeMcpPath)
+              ? [
+                  {
+                    name: 'office-tools',
+                    command: process.execPath,
+                    args: [officeMcpPath],
+                    env: mcpEnv,
+                  },
+                ]
+              : [];
 
           let sessionRes;
           if (msg.conversationId) {
