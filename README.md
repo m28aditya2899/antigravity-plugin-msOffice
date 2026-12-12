@@ -49,6 +49,14 @@ flowchart LR
 
 ## Instalasi Cepat (1 Klik di Windows)
 
+### Opsi 1 — Unduh Installer Windows (Direkomendasikan)
+
+1. Unduh **`AntigravityOfficeSetup-1.0.0.exe`** dari halaman [**GitHub Releases Terbaru**](https://github.com/m28aditya2899/antigravity-plugin-msOffice/releases/latest).
+2. Jalankan installer tersebut, lalu klik **Pasang Sekarang** (tanpa perlu hak Administrator).
+3. Selesai — buka Word, Excel, atau PowerPoint untuk langsung memakai Add-in.
+
+### Opsi 2 — Instalasi dari Source Code
+
 ```powershell
 git clone https://github.com/m28aditya2899/antigravity-plugin-msOffice.git
 cd antigravity-plugin-msOffice
