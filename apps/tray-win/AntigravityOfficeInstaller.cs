@@ -596,7 +596,7 @@ namespace AntigravityOfficeInstallerApp
         private const string ManifestAddinId = "e6a3c742-9c8b-4a3e-942c-6f357e1b1001";
 
         private readonly bool uninstallMode;
-        private readonly string installDir;
+        private string installDir;
         private readonly float dpiScale = 1.0F;
         private string currentLang = "en";
         private bool hasAgyCached;
@@ -605,9 +605,10 @@ namespace AntigravityOfficeInstallerApp
 
         private LanguageToggle langToggle;
         private Label headerSubLabel;
-        private InlineStatusRow nodeRow;
         private InlineStatusRow agyRow;
         private Label locLabel;
+        private TextBox installDirBox;
+        private RoundedButton browseBtn;
         private CheckBox autoStartCheck;
         private CheckBox shortcutCheck;
         private CheckBox launchCheck;
@@ -651,10 +652,7 @@ namespace AntigravityOfficeInstallerApp
         public InstallerForm(bool uninstallMode)
         {
             this.uninstallMode = uninstallMode;
-            this.installDir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Programs",
-                "AntigravityOffice");
+            this.installDir = ResolveInitialInstallDir(uninstallMode);
 
             using (Graphics g = Graphics.FromHwnd(IntPtr.Zero))
             {
@@ -804,7 +802,7 @@ namespace AntigravityOfficeInstallerApp
             MaximizeBox = false;
             MinimizeBox = true;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(S(460), S(472));
+            ClientSize = new Size(S(460), S(464));
 
             int pad = S(22);
             int contentW = S(416);
@@ -812,8 +810,8 @@ namespace AntigravityOfficeInstallerApp
             BuildHeader(pad, contentW, "Setup v1.0.0 for Word, Excel & PowerPoint");
 
             RoundedCard checkCard = new RoundedCard();
-            checkCard.Location = new Point(pad, S(78));
-            checkCard.Size = new Size(contentW, S(118));
+            checkCard.Location = new Point(pad, S(76));
+            checkCard.Size = new Size(contentW, S(116));
             checkCard.FillColor = cardDark;
             checkCard.BorderColor = borderDark;
             checkCard.CornerRadius = S(14);
@@ -821,16 +819,8 @@ namespace AntigravityOfficeInstallerApp
 
             hasAgyCached = ResolveAgyExecutable() != null;
 
-            nodeRow = new InlineStatusRow();
-            nodeRow.Location = new Point(S(16), S(14));
-            nodeRow.Size = new Size(contentW - S(32), S(22));
-            nodeRow.DotSize = S(8);
-            nodeRow.DotGap = S(8);
-            nodeRow.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-            checkCard.Controls.Add(nodeRow);
-
             agyRow = new InlineStatusRow();
-            agyRow.Location = new Point(S(16), S(42));
+            agyRow.Location = new Point(S(16), S(14));
             agyRow.Size = new Size(contentW - S(32), S(22));
             agyRow.DotSize = S(8);
             agyRow.DotGap = S(8);
@@ -838,22 +828,53 @@ namespace AntigravityOfficeInstallerApp
             checkCard.Controls.Add(agyRow);
 
             Panel divider = new Panel();
-            divider.Location = new Point(S(16), S(74));
+            divider.Location = new Point(S(16), S(44));
             divider.Size = new Size(contentW - S(32), 1);
             divider.BackColor = Color.FromArgb(30, 41, 66);
             checkCard.Controls.Add(divider);
 
             locLabel = new Label();
-            locLabel.Font = new Font("Segoe UI", 8.25F, FontStyle.Regular);
+            locLabel.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
             locLabel.ForeColor = textSecondary;
             locLabel.BackColor = Color.Transparent;
             locLabel.TextAlign = ContentAlignment.MiddleLeft;
-            locLabel.Location = new Point(S(16), S(82));
-            locLabel.Size = new Size(contentW - S(32), S(22));
+            locLabel.Location = new Point(S(16), S(52));
+            locLabel.Size = new Size(contentW - S(32), S(18));
             checkCard.Controls.Add(locLabel);
 
+            RoundedCard pathBoxCard = new RoundedCard();
+            pathBoxCard.Location = new Point(S(16), S(74));
+            pathBoxCard.Size = new Size(contentW - S(116), S(30));
+            pathBoxCard.FillColor = bgDark;
+            pathBoxCard.BorderColor = borderDark;
+            pathBoxCard.CornerRadius = S(8);
+            checkCard.Controls.Add(pathBoxCard);
+
+            installDirBox = new TextBox();
+            installDirBox.BorderStyle = BorderStyle.None;
+            installDirBox.BackColor = bgDark;
+            installDirBox.ForeColor = textPrimary;
+            installDirBox.Font = new Font("Segoe UI", 8.75F, FontStyle.Regular);
+            installDirBox.Location = new Point(S(10), S(6));
+            installDirBox.Size = new Size(contentW - S(136), S(18));
+            installDirBox.Text = installDir;
+            pathBoxCard.Controls.Add(installDirBox);
+
+            browseBtn = new RoundedButton();
+            browseBtn.Location = new Point(contentW - S(92), S(74));
+            browseBtn.Size = new Size(S(76), S(30));
+            browseBtn.CornerRadius = S(8);
+            browseBtn.Font = new Font("Segoe UI", 8.75F, FontStyle.Regular);
+            browseBtn.FillColor = Color.FromArgb(26, 35, 56);
+            browseBtn.HoverColor = Color.FromArgb(36, 48, 76);
+            browseBtn.PressColor = Color.FromArgb(20, 27, 44);
+            browseBtn.BorderColor = borderDark;
+            browseBtn.TextColor = textPrimary;
+            browseBtn.Click += OnBrowseFolderClick;
+            checkCard.Controls.Add(browseBtn);
+
             RoundedCard optCard = new RoundedCard();
-            optCard.Location = new Point(pad, S(210));
+            optCard.Location = new Point(pad, S(204));
             optCard.Size = new Size(contentW, S(114));
             optCard.FillColor = cardDark;
             optCard.BorderColor = borderDark;
@@ -874,17 +895,17 @@ namespace AntigravityOfficeInstallerApp
             statusLabel.ForeColor = hasAgyCached ? textSecondary : Color.FromArgb(253, 230, 138);
             statusLabel.BackColor = Color.Transparent;
             statusLabel.TextAlign = ContentAlignment.MiddleLeft;
-            statusLabel.Location = new Point(pad, S(338));
+            statusLabel.Location = new Point(pad, S(330));
             statusLabel.Size = new Size(contentW, S(22));
             Controls.Add(statusLabel);
 
             progressBar = new DarkProgressBar();
-            progressBar.Location = new Point(pad, S(366));
+            progressBar.Location = new Point(pad, S(358));
             progressBar.Size = new Size(contentW, S(12));
             Controls.Add(progressBar);
 
             primaryBtn = new RoundedButton();
-            primaryBtn.Location = new Point(pad, S(398));
+            primaryBtn.Location = new Point(pad, S(390));
             primaryBtn.Size = new Size(S(292), S(42));
             primaryBtn.CornerRadius = S(10);
             primaryBtn.Font = new Font("Segoe UI Semibold", 9.75F, FontStyle.Bold);
@@ -893,7 +914,7 @@ namespace AntigravityOfficeInstallerApp
             Controls.Add(primaryBtn);
 
             cancelBtn = new RoundedButton();
-            cancelBtn.Location = new Point(pad + S(304), S(398));
+            cancelBtn.Location = new Point(pad + S(304), S(390));
             cancelBtn.Size = new Size(S(112), S(42));
             cancelBtn.CornerRadius = S(10);
             cancelBtn.Font = new Font("Segoe UI", 9.25F, FontStyle.Regular);
@@ -1024,13 +1045,6 @@ namespace AntigravityOfficeInstallerApp
                         "Setup v1.0.0 for Word, Excel & PowerPoint",
                         "Installer v1.0.0 untuk Word, Excel & PowerPoint");
                 }
-                if (nodeRow != null)
-                {
-                    nodeRow.SetStatus(
-                        T("Built-in Office AI engine (no Node.js required)", "Mesin AI Office bawaan (tanpa perlu Node.js)"),
-                        Color.FromArgb(34, 197, 94),
-                        textPrimary);
-                }
                 if (agyRow != null)
                 {
                     agyRow.SetStatus(
@@ -1042,9 +1056,11 @@ namespace AntigravityOfficeInstallerApp
                 }
                 if (locLabel != null)
                 {
-                    locLabel.Text = T(
-                        "Install folder: %LOCALAPPDATA%\\Programs\\AntigravityOffice",
-                        "Folder pemasangan: %LOCALAPPDATA%\\Programs\\AntigravityOffice");
+                    locLabel.Text = T("Install folder", "Folder pemasangan");
+                }
+                if (browseBtn != null)
+                {
+                    browseBtn.Text = T("Browse...", "Pilih...");
                 }
                 if (autoStartCheck != null)
                 {
@@ -1113,6 +1129,176 @@ namespace AntigravityOfficeInstallerApp
                 if (cancelBtn != null)
                 {
                     cancelBtn.Text = T("Cancel", "Batal");
+                }
+            }
+        }
+
+        private static string GetDefaultInstallDir()
+        {
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Programs",
+                "AntigravityOffice");
+        }
+
+        private static bool IsSafeNonRootPath(string path)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(path))
+                {
+                    return false;
+                }
+                string full = Path.GetFullPath(path).TrimEnd('\\');
+                string root = (Path.GetPathRoot(full) ?? "").TrimEnd('\\');
+                if (string.Equals(full, root, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+                string winDir = (Environment.GetFolderPath(Environment.SpecialFolder.Windows) ?? "").TrimEnd('\\');
+                string progFiles = (Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) ?? "").TrimEnd('\\');
+                string progFilesX86 = (Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) ?? "").TrimEnd('\\');
+                if (string.Equals(full, winDir, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(full, progFiles, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(full, progFilesX86, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+                return Path.IsPathRooted(full);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private string ResolveInitialInstallDir(bool isUninstall)
+        {
+            if (isUninstall)
+            {
+                try
+                {
+                    string exeDir = Path.GetDirectoryName(Application.ExecutablePath);
+                    string exeName = Path.GetFileName(Application.ExecutablePath);
+                    if (!string.IsNullOrEmpty(exeDir) &&
+                        (string.Equals(exeName, "Uninstall.exe", StringComparison.OrdinalIgnoreCase) ||
+                         File.Exists(Path.Combine(exeDir, "apps", "tray-win", "AntigravityOffice.exe"))) &&
+                        IsSafeNonRootPath(exeDir))
+                    {
+                        return Path.GetFullPath(exeDir);
+                    }
+                }
+                catch
+                {
+                }
+            }
+
+            try
+            {
+                using (RegistryKey uk = Registry.CurrentUser.OpenSubKey(UninstallRegPath, false))
+                {
+                    if (uk != null)
+                    {
+                        object locObj = uk.GetValue("InstallLocation");
+                        string loc = locObj != null ? locObj.ToString().Trim() : "";
+                        if (IsSafeNonRootPath(loc))
+                        {
+                            return Path.GetFullPath(loc);
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            return GetDefaultInstallDir();
+        }
+
+        private bool ValidateCustomInstallDir(string rawPath, out string normalized, out string errMsg)
+        {
+            normalized = null;
+            errMsg = null;
+            string trimmed = rawPath != null ? rawPath.Trim() : "";
+            if (string.IsNullOrEmpty(trimmed))
+            {
+                errMsg = T("Please enter a valid install folder.", "Masukkan lokasi folder pemasangan yang valid.");
+                return false;
+            }
+            try
+            {
+                string expanded = Environment.ExpandEnvironmentVariables(trimmed);
+                string full = Path.GetFullPath(expanded);
+                if (!IsSafeNonRootPath(full))
+                {
+                    errMsg = T(
+                        "Choose a specific subfolder (not a drive root or Windows folder).",
+                        "Pilih subfolder khusus (bukan root drive atau folder Windows).");
+                    return false;
+                }
+                normalized = full;
+                return true;
+            }
+            catch
+            {
+                errMsg = T("The install folder path is invalid.", "Format path folder pemasangan tidak valid.");
+                return false;
+            }
+        }
+
+        private void OnBrowseFolderClick(object sender, EventArgs e)
+        {
+            if (busy || completed)
+            {
+                return;
+            }
+            using (FolderBrowserDialog dlg = new FolderBrowserDialog())
+            {
+                dlg.Description = T("Select installation folder", "Pilih folder pemasangan");
+                dlg.ShowNewFolderButton = true;
+                try
+                {
+                    string candidate = installDirBox != null ? installDirBox.Text.Trim() : installDir;
+                    if (!string.IsNullOrEmpty(candidate))
+                    {
+                        string expanded = Environment.ExpandEnvironmentVariables(candidate);
+                        if (Directory.Exists(expanded))
+                        {
+                            dlg.SelectedPath = expanded;
+                        }
+                        else
+                        {
+                            string parent = Path.GetDirectoryName(expanded);
+                            if (!string.IsNullOrEmpty(parent) && Directory.Exists(parent))
+                            {
+                                dlg.SelectedPath = parent;
+                            }
+                        }
+                    }
+                }
+                catch
+                {
+                }
+
+                if (dlg.ShowDialog(this) == DialogResult.OK && !string.IsNullOrEmpty(dlg.SelectedPath))
+                {
+                    string chosen = dlg.SelectedPath.TrimEnd('\\');
+                    string leaf = Path.GetFileName(chosen) ?? "";
+                    string targetDir = string.Equals(leaf, "AntigravityOffice", StringComparison.OrdinalIgnoreCase)
+                        ? chosen
+                        : Path.Combine(chosen + "\\", "AntigravityOffice");
+                    installDir = targetDir;
+                    if (installDirBox != null)
+                    {
+                        installDirBox.Text = installDir;
+                    }
+                    if (statusLabel != null)
+                    {
+                        statusLabel.ForeColor = hasAgyCached ? Color.FromArgb(148, 163, 184) : Color.FromArgb(253, 230, 138);
+                        statusLabel.Text = hasAgyCached
+                            ? T("Ready to install without Administrator rights.", "Siap memasang tanpa memerlukan hak Administrator.")
+                            : T("Note: install Google Antigravity (antigravity.google) to sign in later.", "Catatan: pasang Google Antigravity (antigravity.google) untuk login akun.");
+                    }
                 }
             }
         }
@@ -1254,11 +1440,28 @@ namespace AntigravityOfficeInstallerApp
                 return;
             }
 
+            string chosenPath;
+            string pathError;
+            string rawInput = installDirBox != null ? installDirBox.Text : installDir;
+            if (!ValidateCustomInstallDir(rawInput, out chosenPath, out pathError))
+            {
+                statusLabel.ForeColor = Color.FromArgb(252, 165, 165);
+                statusLabel.Text = pathError;
+                return;
+            }
+            installDir = chosenPath;
+            if (installDirBox != null)
+            {
+                installDirBox.Text = installDir;
+            }
+
             busy = true;
             bool enableAutoStart = autoStartCheck.Checked;
             bool createShortcuts = shortcutCheck.Checked;
             bool launchAfter = launchCheck.Checked;
 
+            if (installDirBox != null) installDirBox.Enabled = false;
+            if (browseBtn != null) browseBtn.Enabled = false;
             autoStartCheck.Enabled = false;
             shortcutCheck.Enabled = false;
             launchCheck.Enabled = false;
@@ -1464,6 +1667,8 @@ namespace AntigravityOfficeInstallerApp
                         {
                             busy = false;
                             if (langToggle != null) langToggle.Enabled = true;
+                            if (installDirBox != null) installDirBox.Enabled = true;
+                            if (browseBtn != null) browseBtn.Enabled = true;
                             autoStartCheck.Enabled = true;
                             shortcutCheck.Enabled = true;
                             launchCheck.Enabled = true;
@@ -1750,7 +1955,7 @@ namespace AntigravityOfficeInstallerApp
 
         private void DeleteInstallFilesExceptSelf()
         {
-            if (!Directory.Exists(installDir))
+            if (!IsSafeNonRootPath(installDir) || !Directory.Exists(installDir))
             {
                 return;
             }
@@ -1791,7 +1996,7 @@ namespace AntigravityOfficeInstallerApp
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             base.OnFormClosed(e);
-            if (scheduleInstallDirCleanup && Directory.Exists(installDir))
+            if (scheduleInstallDirCleanup && IsSafeNonRootPath(installDir) && Directory.Exists(installDir))
             {
                 try
                 {
