@@ -40,6 +40,7 @@ import {
   type BridgeConfig,
 } from './config.js';
 import { OfficeHub } from './hub.js';
+import { buildOfficeCraftGuidance } from './office-guidance.js';
 import { SnapshotStore } from './snapshot-store.js';
 
 function isRunningAsSea(): boolean {
@@ -172,6 +173,7 @@ function buildOfficeActionDirective(
   };
 
   const activeHosts = Array.from(new Set<HostApp>([hostApp, ...linkedPeers.map((p) => p.hostApp)]));
+  const craftGuidance = buildOfficeCraftGuidance(activeHosts);
   const schemasBlock = activeHosts.map((h) => hostSchemas[h]).join('\n\n');
 
   const hubLines =
@@ -197,6 +199,7 @@ function buildOfficeActionDirective(
     '2. Kapan pun pengguna meminta membuat sheet, menulis rumus, format sel/border, membuat tabel/grafik, mengurutkan/membersihkan data, mengedit dokumen Word (termasuk HTML/tabel/find-replace), atau membuat/mengedit slide PowerPoint (baik di file aktif maupun file terhubung), LANGSUNG eksekusi lewat blok fenced JSON ```office-action``` di akhir jawaban Anda.',
     '3. Anda dapat mengirim satu atau beberapa aksi sekaligus sebagai JSON array `[ {...}, {...} ]` di dalam satu blok `office-action` untuk tugas multi-langkah atau lintas file.',
     '4. Jika hanya ditanya analisis atau pertanyaan baca tanpa permintaan mengubah file, jawab langsung dari konteks.',
+    craftGuidance,
     ...hubLines,
     schemasBlock,
     '</office_runtime_instructions>',
