@@ -30,6 +30,7 @@
     "dev:bridge": "npm run dev --workspace=@antigravity-office/bridge",
     "dev:addin": "npm run dev --workspace=@antigravity-office/addin",
     "build": "npm run build --workspace=@antigravity-office/shared && npm run build --workspace=@antigravity-office/bridge && npm run build --workspace=@antigravity-office/addin",
+    "build:installer": "powershell -NoProfile -ExecutionPolicy Bypass -File ./apps/tray-win/build-installer.ps1",
     "typecheck": "npm run typecheck --workspace=@antigravity-office/shared && npm run typecheck --workspace=@antigravity-office/bridge && npm run typecheck --workspace=@antigravity-office/addin",
     "test": "vitest run"
   },

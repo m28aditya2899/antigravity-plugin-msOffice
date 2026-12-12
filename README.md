@@ -90,6 +90,9 @@ npm run test
 
 # Kompilasi ulang GUI Control Panel & System Tray Windows (.NET Framework csc.exe)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\apps\tray-win\build-tray.ps1
+
+# Bangun single-file Windows Installer (Output/AntigravityOfficeSetup-1.0.0.exe)
+npm run build:installer
 ```
 
 ## Struktur Proyek
@@ -99,7 +102,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\apps\tray-win\build-tray.p
 | [`packages/shared`](packages/shared) | Tipe protokol WebSocket/REST, skema aksi Office & Cross-Office Hub, serta sanitasi XML anti-*prompt-injection*. |
 | [`apps/bridge`](apps/bridge) | Server HTTPS/WSS lokal (`127.0.0.1:3791` & `::1`), klien JSON-RPC `agy acp`, `OfficeHub`, `SnapshotStore`, dan halaman `/auth-success`. |
 | [`apps/addin`](apps/addin) | Antarmuka Task Pane Office (React 19 + Vite), manifest Multi-Host (`manifest.xml`), aset ikon, serta adapter `Excel.run`, `Word.run`, dan `PowerPoint.run`. |
-| [`apps/tray-win`](apps/tray-win) | Aplikasi GUI & System Tray native Windows (`AntigravityOffice.cs`), builder `build-tray.ps1`, installer `setup-windows.ps1`, dan skrip Inno Setup `installer.iss`. |
+| [`apps/tray-win`](apps/tray-win) | Aplikasi GUI & System Tray native Windows (`AntigravityOffice.cs`), installer GUI (`AntigravityOfficeInstaller.cs`, `build-installer.ps1`), builder `build-tray.ps1`, dan setup `setup-windows.ps1`. |
 | [`PRD.md`](PRD.md) | Dokumen spesifikasi produk & arsitektur lengkap. |
 | [`CHANGELOG.md`](CHANGELOG.md) | Catatan perubahan tiap rilis. |
 

@@ -3,7 +3,8 @@ param(
   [int]$Port = 3791,
   [switch]$StartTray,
   [switch]$EnableAutoStart,
-  [switch]$ForceCert
+  [switch]$ForceCert,
+  [switch]$SkipLoginCheck
 )
 
 $ErrorActionPreference = 'Stop'
@@ -195,8 +196,8 @@ if ($EnableAutoStart) {
   Write-Host 'Auto-Start Windows untuk AntigravityOffice.exe diaktifkan (tanpa jendela shell).' -ForegroundColor Green
 }
 
-# 5. Cek sesi login langganan Google via agy usage --json
-if ($agyExe) {
+# 5. Cek sesi login langganan Google via agy usage --json (dilewati saat dipanggil GUI Installer)
+if ($agyExe -and -not $SkipLoginCheck) {
   Write-Host 'Memeriksa sesi login langganan Google (agy)...'
   $loggedIn = $false
   try {

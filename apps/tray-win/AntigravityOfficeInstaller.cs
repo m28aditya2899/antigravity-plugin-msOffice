@@ -1,0 +1,1343 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.IO;
+using System.IO.Compression;
+using System.Management;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+namespace AntigravityOfficeInstallerApp
+{
+    internal static class GdiHelpers
+    {
+        public static GraphicsPath CreateRoundedRectPath(RectangleF rect, float radius)
+        {
+            GraphicsPath path = new GraphicsPath();
+            if (radius <= 0.5F)
+            {
+                path.AddRectangle(rect);
+                return path;
+            }
+            float maxR = Math.Min(rect.Width, rect.Height) / 2.0F;
+            float r = Math.Min(radius, maxR);
+            float d = r * 2.0F;
+
+            path.AddArc(rect.X, rect.Y, d, d, 180F, 90F);
+            path.AddArc(rect.Right - d, rect.Y, d, d, 270F, 90F);
+            path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0F, 90F);
+            path.AddArc(rect.X, rect.Bottom - d, d, d, 90F, 90F);
+            path.CloseFigure();
+            return path;
+        }
+    }
+
+    internal static class DwmChrome
+    {
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+        private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+        private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+        private const int DWMWA_CAPTION_COLOR = 35;
+        private const int DWMWA_TEXT_COLOR = 36;
+
+        public static void ApplyDarkWindow(IntPtr handle)
+        {
+            try
+            {
+                int dark = 1;
+                DwmSetWindowAttribute(handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
+
+                int rounded = 2;
+                DwmSetWindowAttribute(handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref rounded, sizeof(int));
+
+                int captionCol = 0x001A100B; // #0b101a
+                DwmSetWindowAttribute(handle, DWMWA_CAPTION_COLOR, ref captionCol, sizeof(int));
+
+                int textCol = 0x00F9F5F1; // #f1f5f9
+                DwmSetWindowAttribute(handle, DWMWA_TEXT_COLOR, ref textCol, sizeof(int));
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    internal sealed class RoundedCard : Panel
+    {
+        private Color fillColor = Color.FromArgb(19, 26, 44);
+        private Color borderColor = Color.FromArgb(35, 47, 77);
+        private float cornerRadius = 14F;
+
+        public RoundedCard()
+        {
+            SetStyle(
+                ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.UserPaint |
+                ControlStyles.OptimizedDoubleBuffer |
+                ControlStyles.ResizeRedraw |
+                ControlStyles.SupportsTransparentBackColor,
+                true);
+            BackColor = Color.Transparent;
+        }
+
+        public Color FillColor
+        {
+            get { return fillColor; }
+            set { fillColor = value; Invalidate(); }
+        }
+
+        public Color BorderColor
+        {
+            get { return borderColor; }
+            set { borderColor = value; Invalidate(); }
+        }
+
+        public float CornerRadius
+        {
+            get { return cornerRadius; }
+            set { cornerRadius = value; Invalidate(); }
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            base.OnPaintBackground(e);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            RectangleF bounds = new RectangleF(0.5F, 0.5F, Width - 1.5F, Height - 1.5F);
+            using (GraphicsPath path = GdiHelpers.CreateRoundedRectPath(bounds, cornerRadius))
+            using (SolidBrush fillBrush = new SolidBrush(fillColor))
+            using (Pen borderPen = new Pen(borderColor, 1F))
+            {
+                e.Graphics.FillPath(fillBrush, path);
+                e.Graphics.DrawPath(borderPen, path);
+            }
+        }
+    }
+
+    internal sealed class RoundedButton : Control
+    {
+        private Color fillColor = Color.FromArgb(26, 35, 56);
+        private Color hoverColor = Color.FromArgb(34, 46, 73);
+        private Color pressColor = Color.FromArgb(20, 27, 44);
+        private Color borderColor = Color.FromArgb(45, 59, 92);
+        private Color textColor = Color.FromArgb(241, 245, 249);
+        private bool useGradient;
+        private float cornerRadius = 10F;
+        private bool hovered;
+        private bool pressed;
+
+        public RoundedButton()
+        {
+            SetStyle(
+                ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.UserPaint |
+                ControlStyles.OptimizedDoubleBuffer |
+                ControlStyles.ResizeRedraw |
+                ControlStyles.SupportsTransparentBackColor,
+                true);
+            BackColor = Color.Transparent;
+            Cursor = Cursors.Hand;
+        }
+
+        public Color FillColor
+        {
+            get { return fillColor; }
+            set { fillColor = value; Invalidate(); }
+        }
+
+        public Color HoverColor
+        {
+            get { return hoverColor; }
+            set { hoverColor = value; Invalidate(); }
+        }
+
+        public Color PressColor
+        {
+            get { return pressColor; }
+            set { pressColor = value; Invalidate(); }
+        }
+
+        public Color BorderColor
+        {
+            get { return borderColor; }
+            set { borderColor = value; Invalidate(); }
+        }
+
+        public Color TextColor
+        {
+            get { return textColor; }
+            set { textColor = value; Invalidate(); }
+        }
+
+        public bool UseGradient
+        {
+            get { return useGradient; }
+            set { useGradient = value; Invalidate(); }
+        }
+
+        public float CornerRadius
+        {
+            get { return cornerRadius; }
+            set { cornerRadius = value; Invalidate(); }
+        }
+
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            hovered = true;
+            Invalidate();
+            base.OnMouseEnter(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            hovered = false;
+            pressed = false;
+            Invalidate();
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                pressed = true;
+                Invalidate();
+            }
+            base.OnMouseDown(e);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            pressed = false;
+            Invalidate();
+            base.OnMouseUp(e);
+        }
+
+        protected override void OnTextChanged(EventArgs e)
+        {
+            Invalidate();
+            base.OnTextChanged(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            RectangleF bounds = new RectangleF(0.5F, 0.5F, Width - 1.5F, Height - 1.5F);
+            using (GraphicsPath path = GdiHelpers.CreateRoundedRectPath(bounds, cornerRadius))
+            {
+                if (useGradient && Enabled)
+                {
+                    Color c1 = Color.FromArgb(56, 189, 248);
+                    Color c2 = Color.FromArgb(99, 120, 255);
+                    Color c3 = Color.FromArgb(139, 92, 246);
+                    if (pressed)
+                    {
+                        c1 = Color.FromArgb(40, 158, 214);
+                        c2 = Color.FromArgb(78, 97, 224);
+                        c3 = Color.FromArgb(116, 73, 217);
+                    }
+                    else if (hovered)
+                    {
+                        c1 = Color.FromArgb(80, 202, 252);
+                        c2 = Color.FromArgb(115, 134, 255);
+                        c3 = Color.FromArgb(153, 111, 250);
+                    }
+                    using (LinearGradientBrush grad = new LinearGradientBrush(bounds, c1, c3, LinearGradientMode.Horizontal))
+                    {
+                        ColorBlend blend = new ColorBlend(3);
+                        blend.Colors = new Color[] { c1, c2, c3 };
+                        blend.Positions = new float[] { 0.0F, 0.52F, 1.0F };
+                        grad.InterpolationColors = blend;
+                        e.Graphics.FillPath(grad, path);
+                    }
+                    using (Pen edgePen = new Pen(Color.FromArgb(85, 255, 255, 255), 1F))
+                    {
+                        e.Graphics.DrawPath(edgePen, path);
+                    }
+                }
+                else
+                {
+                    Color currentFill = !Enabled
+                        ? Color.FromArgb(24, 31, 49)
+                        : (pressed ? pressColor : (hovered ? hoverColor : fillColor));
+                    using (SolidBrush fillBrush = new SolidBrush(currentFill))
+                    using (Pen edgePen = new Pen(borderColor, 1F))
+                    {
+                        e.Graphics.FillPath(fillBrush, path);
+                        e.Graphics.DrawPath(edgePen, path);
+                    }
+                }
+            }
+
+            Color fg = Enabled ? textColor : Color.FromArgb(100, 116, 139);
+            TextRenderer.DrawText(
+                e.Graphics,
+                Text,
+                Font,
+                new Rectangle(0, 0, Width, Height),
+                fg,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+        }
+    }
+
+    internal sealed class InlineStatusRow : Control
+    {
+        private Color dotColor = Color.FromArgb(34, 197, 94);
+        private Color textColor = Color.FromArgb(148, 163, 184);
+        private float dotSize = 8F;
+        private float dotGap = 8F;
+
+        public InlineStatusRow()
+        {
+            SetStyle(
+                ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.UserPaint |
+                ControlStyles.OptimizedDoubleBuffer |
+                ControlStyles.ResizeRedraw |
+                ControlStyles.SupportsTransparentBackColor,
+                true);
+            BackColor = Color.Transparent;
+        }
+
+        public float DotSize
+        {
+            get { return dotSize; }
+            set { dotSize = value; Invalidate(); }
+        }
+
+        public float DotGap
+        {
+            get { return dotGap; }
+            set { dotGap = value; Invalidate(); }
+        }
+
+        public void SetStatus(string text, Color dot, Color fg)
+        {
+            Text = text;
+            dotColor = dot;
+            textColor = fg;
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            float dotY = (Height - dotSize) / 2.0F;
+            using (SolidBrush dotBrush = new SolidBrush(dotColor))
+            {
+                e.Graphics.FillEllipse(dotBrush, 0F, dotY, dotSize, dotSize);
+            }
+
+            int textX = (int)Math.Ceiling(dotSize + dotGap);
+            Rectangle textRect = new Rectangle(textX, 0, Math.Max(1, Width - textX), Height);
+            TextRenderer.DrawText(
+                e.Graphics,
+                Text,
+                Font,
+                textRect,
+                textColor,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+        }
+    }
+
+    internal sealed class DarkProgressBar : Control
+    {
+        private int progressValue;
+
+        public DarkProgressBar()
+        {
+            SetStyle(
+                ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.UserPaint |
+                ControlStyles.OptimizedDoubleBuffer |
+                ControlStyles.ResizeRedraw |
+                ControlStyles.SupportsTransparentBackColor,
+                true);
+            BackColor = Color.Transparent;
+        }
+
+        public int Value
+        {
+            get { return progressValue; }
+            set
+            {
+                int clamped = Math.Max(0, Math.Min(100, value));
+                if (progressValue != clamped)
+                {
+                    progressValue = clamped;
+                    Invalidate();
+                }
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            RectangleF track = new RectangleF(0.5F, 0.5F, Width - 1.5F, Height - 1.5F);
+            float r = track.Height / 2.0F;
+
+            using (GraphicsPath trackPath = GdiHelpers.CreateRoundedRectPath(track, r))
+            using (SolidBrush trackBrush = new SolidBrush(Color.FromArgb(20, 28, 48)))
+            using (Pen borderPen = new Pen(Color.FromArgb(35, 47, 77), 1F))
+            {
+                e.Graphics.FillPath(trackBrush, trackPath);
+                e.Graphics.DrawPath(borderPen, trackPath);
+            }
+
+            if (progressValue > 0)
+            {
+                float fillW = Math.Max(track.Height, (track.Width * progressValue) / 100.0F);
+                RectangleF fillRect = new RectangleF(track.X, track.Y, Math.Min(track.Width, fillW), track.Height);
+                using (GraphicsPath fillPath = GdiHelpers.CreateRoundedRectPath(fillRect, r))
+                using (LinearGradientBrush grad = new LinearGradientBrush(
+                    track,
+                    Color.FromArgb(56, 189, 248),
+                    Color.FromArgb(139, 92, 246),
+                    LinearGradientMode.Horizontal))
+                {
+                    e.Graphics.FillPath(grad, fillPath);
+                }
+            }
+        }
+    }
+
+    internal sealed class InstallerForm : Form
+    {
+        [DllImport("user32.dll")]
+        private static extern bool SetProcessDPIAware();
+
+        private const string PayloadResourceName = "AntigravityPayload.zip";
+        private const string AppDisplayName = "Antigravity for Microsoft Office";
+        private const string AppVersion = "1.0.0";
+        private const string RunRegPath = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+        private const string UninstallRegPath = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\AntigravityOffice";
+        private const string WefDevRegPath = "Software\\Microsoft\\Office\\16.0\\WEF\\Developer";
+
+        private readonly bool uninstallMode;
+        private readonly string installDir;
+        private readonly float dpiScale = 1.0F;
+        private Icon appIcon;
+        private Image logoImage;
+
+        private CheckBox autoStartCheck;
+        private CheckBox shortcutCheck;
+        private CheckBox launchCheck;
+        private Label statusLabel;
+        private DarkProgressBar progressBar;
+        private RoundedButton primaryBtn;
+        private RoundedButton cancelBtn;
+
+        private bool busy;
+        private bool completed;
+
+        [STAThread]
+        private static void Main(string[] args)
+        {
+            try
+            {
+                SetProcessDPIAware();
+            }
+            catch
+            {
+            }
+
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+
+            bool isUninstall = false;
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (string.Equals(args[i], "--uninstall", StringComparison.OrdinalIgnoreCase))
+                {
+                    isUninstall = true;
+                }
+            }
+
+            Application.Run(new InstallerForm(isUninstall));
+        }
+
+        public InstallerForm(bool uninstallMode)
+        {
+            this.uninstallMode = uninstallMode;
+            this.installDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Programs",
+                "AntigravityOffice");
+
+            using (Graphics g = Graphics.FromHwnd(IntPtr.Zero))
+            {
+                dpiScale = Math.Max(1.0F, g.DpiX / 96.0F);
+            }
+
+            DoubleBuffered = true;
+            AutoScaleMode = AutoScaleMode.None;
+            LoadAppIcons();
+
+            if (uninstallMode)
+            {
+                BuildUninstallUi();
+            }
+            else
+            {
+                BuildInstallUi();
+            }
+        }
+
+        private int S(int px)
+        {
+            return (int)Math.Round(px * dpiScale);
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            DwmChrome.ApplyDarkWindow(Handle);
+        }
+
+        private void LoadAppIcons()
+        {
+            try
+            {
+                appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            }
+            catch
+            {
+                appIcon = SystemIcons.Application;
+            }
+            if (appIcon != null)
+            {
+                try
+                {
+                    int target = S(44);
+                    using (Bitmap raw = appIcon.ToBitmap())
+                    {
+                        Bitmap scaled = new Bitmap(target, target);
+                        using (Graphics g = Graphics.FromImage(scaled))
+                        {
+                            g.SmoothingMode = SmoothingMode.AntiAlias;
+                            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                            g.DrawImage(raw, 0, 0, target, target);
+                        }
+                        logoImage = scaled;
+                    }
+                }
+                catch
+                {
+                    logoImage = null;
+                }
+            }
+        }
+
+        private void BuildHeader(int pad, string subtitleText)
+        {
+            Color textPrimary = Color.FromArgb(241, 245, 249);
+            Color textSecondary = Color.FromArgb(148, 163, 184);
+
+            PictureBox logoBox = new PictureBox();
+            logoBox.Location = new Point(pad, S(16));
+            logoBox.Size = new Size(S(44), S(44));
+            logoBox.SizeMode = PictureBoxSizeMode.StretchImage;
+            logoBox.BackColor = Color.Transparent;
+            if (logoImage != null)
+            {
+                logoBox.Image = logoImage;
+            }
+            Controls.Add(logoBox);
+
+            Label title = new Label();
+            title.Text = "Antigravity for Office";
+            title.Font = new Font("Segoe UI Semibold", 13.5F, FontStyle.Bold);
+            title.ForeColor = textPrimary;
+            title.BackColor = Color.Transparent;
+            title.AutoSize = true;
+            title.Location = new Point(pad + S(56), S(16));
+            Controls.Add(title);
+
+            Label sub = new Label();
+            sub.Text = subtitleText;
+            sub.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
+            sub.ForeColor = textSecondary;
+            sub.BackColor = Color.Transparent;
+            sub.AutoSize = true;
+            sub.Location = new Point(pad + S(57), S(41));
+            Controls.Add(sub);
+        }
+
+        private void BuildInstallUi()
+        {
+            Color bgDark = Color.FromArgb(11, 16, 26);
+            Color cardDark = Color.FromArgb(19, 26, 44);
+            Color borderDark = Color.FromArgb(35, 47, 77);
+            Color textPrimary = Color.FromArgb(241, 245, 249);
+            Color textSecondary = Color.FromArgb(148, 163, 184);
+
+            Text = "Installer — Antigravity for Office";
+            Icon = appIcon;
+            BackColor = bgDark;
+            ForeColor = textPrimary;
+            Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
+            FormBorderStyle = FormBorderStyle.FixedSingle;
+            MaximizeBox = false;
+            MinimizeBox = true;
+            StartPosition = FormStartPosition.CenterScreen;
+            ClientSize = new Size(S(460), S(472));
+
+            int pad = S(22);
+            int contentW = S(416);
+
+            BuildHeader(pad, "Installer v1.0.0 — Word, Excel & PowerPoint");
+
+            // Check Card
+            RoundedCard checkCard = new RoundedCard();
+            checkCard.Location = new Point(pad, S(78));
+            checkCard.Size = new Size(contentW, S(118));
+            checkCard.FillColor = cardDark;
+            checkCard.BorderColor = borderDark;
+            checkCard.CornerRadius = S(14);
+            Controls.Add(checkCard);
+
+            bool hasNode = ResolveNodeExecutable() != null;
+            bool hasAgy = ResolveAgyExecutable() != null;
+
+            InlineStatusRow nodeRow = new InlineStatusRow();
+            nodeRow.Location = new Point(S(16), S(14));
+            nodeRow.Size = new Size(contentW - S(32), S(22));
+            nodeRow.DotSize = S(8);
+            nodeRow.DotGap = S(8);
+            nodeRow.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
+            nodeRow.SetStatus(
+                hasNode ? "Node.js terdeteksi dan siap digunakan" : "Node.js belum ditemukan (pasang Node.js 22+ LTS)",
+                hasNode ? Color.FromArgb(34, 197, 94) : Color.FromArgb(245, 158, 11),
+                textPrimary);
+            checkCard.Controls.Add(nodeRow);
+
+            InlineStatusRow agyRow = new InlineStatusRow();
+            agyRow.Location = new Point(S(16), S(42));
+            agyRow.Size = new Size(contentW - S(32), S(22));
+            agyRow.DotSize = S(8);
+            agyRow.DotGap = S(8);
+            agyRow.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
+            agyRow.SetStatus(
+                hasAgy ? "Google Antigravity CLI (agy) siap" : "Antigravity CLI (agy) belum terdeteksi",
+                hasAgy ? Color.FromArgb(34, 197, 94) : Color.FromArgb(245, 158, 11),
+                textPrimary);
+            checkCard.Controls.Add(agyRow);
+
+            Panel divider = new Panel();
+            divider.Location = new Point(S(16), S(74));
+            divider.Size = new Size(contentW - S(32), 1);
+            divider.BackColor = Color.FromArgb(30, 41, 66);
+            checkCard.Controls.Add(divider);
+
+            Label locLabel = new Label();
+            locLabel.Text = "Folder pemasangan: %LOCALAPPDATA%\\Programs\\AntigravityOffice";
+            locLabel.Font = new Font("Segoe UI", 8.25F, FontStyle.Regular);
+            locLabel.ForeColor = textSecondary;
+            locLabel.BackColor = Color.Transparent;
+            locLabel.TextAlign = ContentAlignment.MiddleLeft;
+            locLabel.Location = new Point(S(16), S(82));
+            locLabel.Size = new Size(contentW - S(32), S(22));
+            checkCard.Controls.Add(locLabel);
+
+            // Options Card
+            RoundedCard optCard = new RoundedCard();
+            optCard.Location = new Point(pad, S(210));
+            optCard.Size = new Size(contentW, S(114));
+            optCard.FillColor = cardDark;
+            optCard.BorderColor = borderDark;
+            optCard.CornerRadius = S(14);
+            Controls.Add(optCard);
+
+            autoStartCheck = CreateOptionCheck("Aktifkan otomatis saat komputer nyala (tanpa shell)", S(16), S(14), contentW - S(32), true);
+            optCard.Controls.Add(autoStartCheck);
+
+            shortcutCheck = CreateOptionCheck("Buat shortcut di Start Menu & Desktop", S(16), S(46), contentW - S(32), true);
+            optCard.Controls.Add(shortcutCheck);
+
+            launchCheck = CreateOptionCheck("Jalankan Antigravity for Office setelah selesai", S(16), S(78), contentW - S(32), true);
+            optCard.Controls.Add(launchCheck);
+
+            // Progress Area
+            statusLabel = new Label();
+            statusLabel.Text = hasNode
+                ? "Siap memasang tanpa memerlukan hak Administrator."
+                : "Peringatan: pasang Node.js 22+ agar layanan lokal dapat berjalan.";
+            statusLabel.Font = new Font("Segoe UI", 8.75F, FontStyle.Regular);
+            statusLabel.ForeColor = hasNode ? textSecondary : Color.FromArgb(253, 230, 138);
+            statusLabel.BackColor = Color.Transparent;
+            statusLabel.TextAlign = ContentAlignment.MiddleLeft;
+            statusLabel.Location = new Point(pad, S(338));
+            statusLabel.Size = new Size(contentW, S(22));
+            Controls.Add(statusLabel);
+
+            progressBar = new DarkProgressBar();
+            progressBar.Location = new Point(pad, S(366));
+            progressBar.Size = new Size(contentW, S(12));
+            Controls.Add(progressBar);
+
+            // Buttons
+            primaryBtn = new RoundedButton();
+            primaryBtn.Location = new Point(pad, S(398));
+            primaryBtn.Size = new Size(S(292), S(42));
+            primaryBtn.CornerRadius = S(10);
+            primaryBtn.Font = new Font("Segoe UI Semibold", 9.75F, FontStyle.Bold);
+            primaryBtn.Text = "Pasang Sekarang";
+            primaryBtn.UseGradient = true;
+            primaryBtn.Click += OnInstallPrimaryClick;
+            Controls.Add(primaryBtn);
+
+            cancelBtn = new RoundedButton();
+            cancelBtn.Location = new Point(pad + S(304), S(398));
+            cancelBtn.Size = new Size(S(112), S(42));
+            cancelBtn.CornerRadius = S(10);
+            cancelBtn.Font = new Font("Segoe UI", 9.25F, FontStyle.Regular);
+            cancelBtn.FillColor = Color.FromArgb(26, 35, 56);
+            cancelBtn.HoverColor = Color.FromArgb(36, 48, 76);
+            cancelBtn.PressColor = Color.FromArgb(20, 27, 44);
+            cancelBtn.BorderColor = borderDark;
+            cancelBtn.TextColor = textPrimary;
+            cancelBtn.Text = "Batal";
+            cancelBtn.Click += OnCancelClick;
+            Controls.Add(cancelBtn);
+        }
+
+        private CheckBox CreateOptionCheck(string text, int x, int y, int width, bool checkedDefault)
+        {
+            CheckBox cb = new CheckBox();
+            cb.Text = text;
+            cb.Checked = checkedDefault;
+            cb.Location = new Point(x, y);
+            cb.Size = new Size(width, S(24));
+            cb.ForeColor = Color.FromArgb(226, 232, 240);
+            cb.BackColor = Color.Transparent;
+            cb.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
+            cb.Cursor = Cursors.Hand;
+            return cb;
+        }
+
+        private void BuildUninstallUi()
+        {
+            Color bgDark = Color.FromArgb(11, 16, 26);
+            Color cardDark = Color.FromArgb(19, 26, 44);
+            Color borderDark = Color.FromArgb(35, 47, 77);
+            Color textPrimary = Color.FromArgb(241, 245, 249);
+            Color textSecondary = Color.FromArgb(148, 163, 184);
+
+            Text = "Uninstall — Antigravity for Office";
+            Icon = appIcon;
+            BackColor = bgDark;
+            ForeColor = textPrimary;
+            Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
+            FormBorderStyle = FormBorderStyle.FixedSingle;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            ClientSize = new Size(S(440), S(278));
+
+            int pad = S(22);
+            int contentW = S(396);
+
+            BuildHeader(pad, "Penghapusan Aplikasi");
+
+            RoundedCard infoCard = new RoundedCard();
+            infoCard.Location = new Point(pad, S(78));
+            infoCard.Size = new Size(contentW, S(96));
+            infoCard.FillColor = cardDark;
+            infoCard.BorderColor = borderDark;
+            infoCard.CornerRadius = S(14);
+            Controls.Add(infoCard);
+
+            Label q = new Label();
+            q.Text = "Hapus Antigravity for Office dari komputer ini?";
+            q.Font = new Font("Segoe UI Semibold", 10.5F, FontStyle.Bold);
+            q.ForeColor = textPrimary;
+            q.BackColor = Color.Transparent;
+            q.Location = new Point(S(16), S(14));
+            q.Size = new Size(contentW - S(32), S(24));
+            infoCard.Controls.Add(q);
+
+            Label detail = new Label();
+            detail.Text = "File aplikasi, pendaftaran Add-in Office, auto-start, dan shortcut akan dihapus bersih.";
+            detail.Font = new Font("Segoe UI", 8.75F, FontStyle.Regular);
+            detail.ForeColor = textSecondary;
+            detail.BackColor = Color.Transparent;
+            detail.Location = new Point(S(16), S(42));
+            detail.Size = new Size(contentW - S(32), S(40));
+            infoCard.Controls.Add(detail);
+
+            statusLabel = new Label();
+            statusLabel.Text = "Siap menghapus pemasangan.";
+            statusLabel.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
+            statusLabel.ForeColor = textSecondary;
+            statusLabel.BackColor = Color.Transparent;
+            statusLabel.Location = new Point(pad, S(184));
+            statusLabel.Size = new Size(contentW, S(20));
+            Controls.Add(statusLabel);
+
+            progressBar = new DarkProgressBar();
+            progressBar.Location = new Point(pad, S(206));
+            progressBar.Size = new Size(contentW, S(8));
+            Controls.Add(progressBar);
+
+            primaryBtn = new RoundedButton();
+            primaryBtn.Location = new Point(pad, S(224));
+            primaryBtn.Size = new Size(S(268), S(38));
+            primaryBtn.CornerRadius = S(9);
+            primaryBtn.Font = new Font("Segoe UI Semibold", 9.5F, FontStyle.Bold);
+            primaryBtn.FillColor = Color.FromArgb(153, 27, 27);
+            primaryBtn.HoverColor = Color.FromArgb(185, 28, 28);
+            primaryBtn.PressColor = Color.FromArgb(127, 29, 29);
+            primaryBtn.BorderColor = Color.FromArgb(220, 38, 38);
+            primaryBtn.TextColor = Color.White;
+            primaryBtn.Text = "Hapus Aplikasi";
+            primaryBtn.Click += OnUninstallPrimaryClick;
+            Controls.Add(primaryBtn);
+
+            cancelBtn = new RoundedButton();
+            cancelBtn.Location = new Point(pad + S(280), S(224));
+            cancelBtn.Size = new Size(S(116), S(38));
+            cancelBtn.CornerRadius = S(9);
+            cancelBtn.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
+            cancelBtn.FillColor = Color.FromArgb(26, 35, 56);
+            cancelBtn.HoverColor = Color.FromArgb(36, 48, 76);
+            cancelBtn.PressColor = Color.FromArgb(20, 27, 44);
+            cancelBtn.BorderColor = borderDark;
+            cancelBtn.TextColor = textPrimary;
+            cancelBtn.Text = "Batal";
+            cancelBtn.Click += OnCancelClick;
+            Controls.Add(cancelBtn);
+        }
+
+        private string ResolveNodeExecutable()
+        {
+            string[] fixedPaths = new string[]
+            {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "nodejs", "node.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "nodejs", "node.exe")
+            };
+            for (int i = 0; i < fixedPaths.Length; i++)
+            {
+                if (File.Exists(fixedPaths[i]))
+                {
+                    return fixedPaths[i];
+                }
+            }
+            return FindInPath("node.exe");
+        }
+
+        private string ResolveAgyExecutable()
+        {
+            string std = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "agy",
+                "bin",
+                "agy.exe");
+            if (File.Exists(std))
+            {
+                return std;
+            }
+            return FindInPath("agy.exe");
+        }
+
+        private string FindInPath(string exeName)
+        {
+            string envPath = Environment.GetEnvironmentVariable("PATH");
+            if (string.IsNullOrEmpty(envPath))
+            {
+                return null;
+            }
+            string[] dirs = envPath.Split(Path.PathSeparator);
+            for (int i = 0; i < dirs.Length; i++)
+            {
+                string d = dirs[i] != null ? dirs[i].Trim() : "";
+                if (string.IsNullOrEmpty(d))
+                {
+                    continue;
+                }
+                try
+                {
+                    string candidate = Path.Combine(d, exeName);
+                    if (File.Exists(candidate))
+                    {
+                        return candidate;
+                    }
+                }
+                catch
+                {
+                }
+            }
+            return null;
+        }
+
+        private void SetProgress(int pct, string message)
+        {
+            if (IsDisposed || !IsHandleCreated)
+            {
+                return;
+            }
+            BeginInvoke(new MethodInvoker(delegate
+            {
+                progressBar.Value = pct;
+                statusLabel.Text = message;
+                statusLabel.ForeColor = Color.FromArgb(148, 163, 184);
+            }));
+        }
+
+        private void StopExistingServices()
+        {
+            string[] procNames = new string[] { "AntigravityOffice", "AntigravityOfficeTray" };
+            for (int i = 0; i < procNames.Length; i++)
+            {
+                try
+                {
+                    Process[] procs = Process.GetProcessesByName(procNames[i]);
+                    for (int j = 0; j < procs.Length; j++)
+                    {
+                        try
+                        {
+                            if (!procs[j].HasExited)
+                            {
+                                procs[j].Kill();
+                                procs[j].WaitForExit(3000);
+                            }
+                        }
+                        catch
+                        {
+                        }
+                    }
+                }
+                catch
+                {
+                }
+            }
+
+            try
+            {
+                string query = "SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name = 'node.exe'";
+                using (ManagementObjectSearcher searcher = new ManagementObjectSearcher(query))
+                using (ManagementObjectCollection results = searcher.Get())
+                {
+                    foreach (ManagementObject obj in results)
+                    {
+                        object cmdObj = obj["CommandLine"];
+                        if (cmdObj == null)
+                        {
+                            continue;
+                        }
+                        string cmd = cmdObj.ToString();
+                        if (cmd.IndexOf("apps\\bridge\\dist\\index.js", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            cmd.IndexOf("apps/bridge/dist/index.js", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            int pid = Convert.ToInt32(obj["ProcessId"]);
+                            try
+                            {
+                                Process p = Process.GetProcessById(pid);
+                                if (!p.HasExited)
+                                {
+                                    p.Kill();
+                                    p.WaitForExit(2000);
+                                }
+                            }
+                            catch
+                            {
+                            }
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private void OnInstallPrimaryClick(object sender, EventArgs e)
+        {
+            if (completed)
+            {
+                Close();
+                return;
+            }
+            if (busy)
+            {
+                return;
+            }
+
+            busy = true;
+            bool enableAutoStart = autoStartCheck.Checked;
+            bool createShortcuts = shortcutCheck.Checked;
+            bool launchAfter = launchCheck.Checked;
+
+            autoStartCheck.Enabled = false;
+            shortcutCheck.Enabled = false;
+            launchCheck.Enabled = false;
+            primaryBtn.Enabled = false;
+            cancelBtn.Enabled = false;
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    SetProgress(8, "Menghentikan layanan yang sedang berjalan...");
+                    StopExistingServices();
+
+                    SetProgress(18, "Mengekstrak file aplikasi...");
+                    Directory.CreateDirectory(installDir);
+
+                    long totalExtractedKB = 0;
+                    using (Stream resStream = Assembly.GetExecutingAssembly().GetManifestResourceStream(PayloadResourceName))
+                    {
+                        if (resStream == null)
+                        {
+                            throw new InvalidOperationException("Paket instalasi internal tidak ditemukan.");
+                        }
+                        using (ZipArchive archive = new ZipArchive(resStream, ZipArchiveMode.Read))
+                        {
+                            int count = archive.Entries.Count;
+                            int idx = 0;
+                            string rootFull = Path.GetFullPath(installDir);
+                            if (!rootFull.EndsWith(Path.DirectorySeparatorChar.ToString()))
+                            {
+                                rootFull += Path.DirectorySeparatorChar;
+                            }
+
+                            foreach (ZipArchiveEntry entry in archive.Entries)
+                            {
+                                idx++;
+                                string rel = entry.FullName.Replace('/', Path.DirectorySeparatorChar);
+                                string destPath = Path.GetFullPath(Path.Combine(rootFull, rel));
+                                if (!destPath.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    continue;
+                                }
+                                if (string.IsNullOrEmpty(entry.Name))
+                                {
+                                    Directory.CreateDirectory(destPath);
+                                    continue;
+                                }
+                                string parent = Path.GetDirectoryName(destPath);
+                                if (!string.IsNullOrEmpty(parent))
+                                {
+                                    Directory.CreateDirectory(parent);
+                                }
+                                using (Stream entryStream = entry.Open())
+                                using (FileStream outStream = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                                {
+                                    entryStream.CopyTo(outStream);
+                                }
+                                totalExtractedKB += (entry.Length + 1023) / 1024;
+                                if (count > 0 && idx % 10 == 0)
+                                {
+                                    int pct = 18 + (int)Math.Round((idx * 42.0) / count);
+                                    SetProgress(pct, "Mengekstrak file aplikasi...");
+                                }
+                            }
+                        }
+                    }
+
+                    SetProgress(64, "Menyiapkan sertifikat HTTPS & pendaftaran Add-in Office...");
+                    string setupScript = Path.Combine(installDir, "apps", "tray-win", "setup-windows.ps1");
+                    string setupArgs = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"" +
+                                       setupScript + "\" -RootDir \"" + installDir + "\" -Port 3791 -SkipLoginCheck";
+                    if (enableAutoStart)
+                    {
+                        setupArgs += " -EnableAutoStart";
+                    }
+
+                    ProcessStartInfo psi = new ProcessStartInfo();
+                    psi.FileName = "powershell.exe";
+                    psi.Arguments = setupArgs;
+                    psi.WorkingDirectory = installDir;
+                    psi.UseShellExecute = false;
+                    psi.CreateNoWindow = true;
+                    psi.WindowStyle = ProcessWindowStyle.Hidden;
+                    psi.RedirectStandardOutput = true;
+                    psi.RedirectStandardError = true;
+
+                    using (Process ps = Process.Start(psi))
+                    {
+                        string outText = ps.StandardOutput.ReadToEnd();
+                        string errText = ps.StandardError.ReadToEnd();
+                        ps.WaitForExit();
+                        if (ps.ExitCode != 0)
+                        {
+                            string msg = !string.IsNullOrEmpty(errText) ? errText.Trim() : outText.Trim();
+                            throw new InvalidOperationException(!string.IsNullOrEmpty(msg) ? msg : "Setup Office gagal.");
+                        }
+                    }
+
+                    if (!enableAutoStart)
+                    {
+                        try
+                        {
+                            using (RegistryKey rk = Registry.CurrentUser.OpenSubKey(RunRegPath, true))
+                            {
+                                if (rk != null)
+                                {
+                                    rk.DeleteValue("AntigravityOffice", false);
+                                    rk.DeleteValue("AntigravityOfficeTray", false);
+                                }
+                            }
+                        }
+                        catch
+                        {
+                        }
+                    }
+
+                    SetProgress(84, "Mendaftarkan shortcut & Apps Windows...");
+                    string appExe = Path.Combine(installDir, "apps", "tray-win", "AntigravityOffice.exe");
+                    string icoPath = Path.Combine(installDir, "apps", "tray-win", "antigravity-office.ico");
+                    string uninstallerPath = Path.Combine(installDir, "Uninstall.exe");
+                    File.Copy(Application.ExecutablePath, uninstallerPath, true);
+
+                    using (RegistryKey uk = Registry.CurrentUser.CreateSubKey(UninstallRegPath))
+                    {
+                        if (uk != null)
+                        {
+                            uk.SetValue("DisplayName", AppDisplayName, RegistryValueKind.String);
+                            uk.SetValue("DisplayVersion", AppVersion, RegistryValueKind.String);
+                            uk.SetValue("Publisher", "Antigravity Office", RegistryValueKind.String);
+                            uk.SetValue("InstallLocation", installDir, RegistryValueKind.String);
+                            uk.SetValue("DisplayIcon", File.Exists(icoPath) ? icoPath : appExe, RegistryValueKind.String);
+                            uk.SetValue("UninstallString", "\"" + uninstallerPath + "\" --uninstall", RegistryValueKind.String);
+                            uk.SetValue("NoModify", 1, RegistryValueKind.DWord);
+                            uk.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+                            uk.SetValue("EstimatedSize", (int)Math.Max(1024, totalExtractedKB), RegistryValueKind.DWord);
+                        }
+                    }
+
+                    string desktopLnk = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                        "Antigravity for Office.lnk");
+                    string startMenuLnk = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+                        "Antigravity for Office",
+                        "Antigravity for Office.lnk");
+
+                    if (createShortcuts)
+                    {
+                        CreateShortcutHidden(desktopLnk, appExe, "--root \"" + installDir + "\" --port 3791", installDir, appExe);
+                    }
+                    else
+                    {
+                        try { if (File.Exists(desktopLnk)) File.Delete(desktopLnk); } catch { }
+                        try { if (File.Exists(startMenuLnk)) File.Delete(startMenuLnk); } catch { }
+                    }
+
+                    if (launchAfter && File.Exists(appExe))
+                    {
+                        SetProgress(95, "Menjalankan Antigravity for Office...");
+                        ProcessStartInfo appPsi = new ProcessStartInfo();
+                        appPsi.FileName = appExe;
+                        appPsi.Arguments = "--root \"" + installDir + "\" --port 3791";
+                        appPsi.WorkingDirectory = installDir;
+                        Process.Start(appPsi);
+                    }
+
+                    if (!IsDisposed && IsHandleCreated)
+                    {
+                        BeginInvoke(new MethodInvoker(delegate
+                        {
+                            busy = false;
+                            completed = true;
+                            progressBar.Value = 100;
+                            statusLabel.Text = "Instalasi Selesai! Add-in siap dipakai di Word, Excel & PowerPoint.";
+                            statusLabel.ForeColor = Color.FromArgb(134, 239, 172);
+                            primaryBtn.Text = "Selesai";
+                            primaryBtn.UseGradient = true;
+                            primaryBtn.Enabled = true;
+                            cancelBtn.Visible = false;
+                            primaryBtn.Width = cancelBtn.Right - primaryBtn.Left;
+                        }));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    if (!IsDisposed && IsHandleCreated)
+                    {
+                        BeginInvoke(new MethodInvoker(delegate
+                        {
+                            busy = false;
+                            autoStartCheck.Enabled = true;
+                            shortcutCheck.Enabled = true;
+                            launchCheck.Enabled = true;
+                            primaryBtn.Enabled = true;
+                            cancelBtn.Enabled = true;
+                            statusLabel.Text = "Gagal memasang: " + ex.Message;
+                            statusLabel.ForeColor = Color.FromArgb(252, 165, 165);
+                        }));
+                    }
+                }
+            });
+        }
+
+        private void OnUninstallPrimaryClick(object sender, EventArgs e)
+        {
+            if (completed)
+            {
+                Close();
+                return;
+            }
+            if (busy)
+            {
+                return;
+            }
+
+            busy = true;
+            primaryBtn.Enabled = false;
+            cancelBtn.Enabled = false;
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    SetProgress(15, "Menghentikan Antigravity for Office...");
+                    StopExistingServices();
+
+                    SetProgress(40, "Menghapus pengaturan Auto-Start & pendaftaran Office...");
+                    try
+                    {
+                        using (RegistryKey rk = Registry.CurrentUser.OpenSubKey(RunRegPath, true))
+                        {
+                            if (rk != null)
+                            {
+                                rk.DeleteValue("AntigravityOffice", false);
+                                rk.DeleteValue("AntigravityOfficeTray", false);
+                            }
+                        }
+                    }
+                    catch { }
+
+                    try
+                    {
+                        using (RegistryKey wk = Registry.CurrentUser.OpenSubKey(WefDevRegPath, true))
+                        {
+                            if (wk != null)
+                            {
+                                string[] names = wk.GetValueNames();
+                                for (int i = 0; i < names.Length; i++)
+                                {
+                                    if (names[i].IndexOf("antigravity-office-manifest.xml", StringComparison.OrdinalIgnoreCase) >= 0)
+                                    {
+                                        wk.DeleteValue(names[i], false);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    catch { }
+
+                    try
+                    {
+                        Registry.CurrentUser.DeleteSubKeyTree(UninstallRegPath, false);
+                    }
+                    catch { }
+
+                    SetProgress(70, "Menghapus shortcut dan data katalog...");
+                    string desktopLnk = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                        "Antigravity for Office.lnk");
+                    try { if (File.Exists(desktopLnk)) File.Delete(desktopLnk); } catch { }
+
+                    string startMenuDir = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+                        "Antigravity for Office");
+                    try { if (Directory.Exists(startMenuDir)) Directory.Delete(startMenuDir, true); } catch { }
+
+                    string catalogDir = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "AntigravityOffice",
+                        "catalog");
+                    try { if (Directory.Exists(catalogDir)) Directory.Delete(catalogDir, true); } catch { }
+
+                    if (Directory.Exists(installDir))
+                    {
+                        ProcessStartInfo delPsi = new ProcessStartInfo();
+                        delPsi.FileName = "cmd.exe";
+                        delPsi.Arguments = "/c timeout /t 2 /nobreak >nul & rmdir /s /q \"" + installDir + "\"";
+                        delPsi.UseShellExecute = false;
+                        delPsi.CreateNoWindow = true;
+                        delPsi.WindowStyle = ProcessWindowStyle.Hidden;
+                        Process.Start(delPsi);
+                    }
+
+                    if (!IsDisposed && IsHandleCreated)
+                    {
+                        BeginInvoke(new MethodInvoker(delegate
+                        {
+                            busy = false;
+                            completed = true;
+                            progressBar.Value = 100;
+                            statusLabel.Text = "Antigravity for Office berhasil dihapus.";
+                            statusLabel.ForeColor = Color.FromArgb(134, 239, 172);
+                            primaryBtn.Text = "Selesai";
+                            primaryBtn.UseGradient = true;
+                            primaryBtn.Enabled = true;
+                            cancelBtn.Visible = false;
+                            primaryBtn.Width = cancelBtn.Right - primaryBtn.Left;
+                        }));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    if (!IsDisposed && IsHandleCreated)
+                    {
+                        BeginInvoke(new MethodInvoker(delegate
+                        {
+                            busy = false;
+                            primaryBtn.Enabled = true;
+                            cancelBtn.Enabled = true;
+                            statusLabel.Text = "Gagal menghapus: " + ex.Message;
+                            statusLabel.ForeColor = Color.FromArgb(252, 165, 165);
+                        }));
+                    }
+                }
+            });
+        }
+
+        private void CreateShortcutHidden(string lnkPath, string target, string args, string workDir, string iconPath)
+        {
+            try
+            {
+                string escaped =
+                    "$w = New-Object -ComObject WScript.Shell; " +
+                    "$l = $w.CreateShortcut('" + lnkPath.Replace("'", "''") + "'); " +
+                    "$l.TargetPath = '" + target.Replace("'", "''") + "'; " +
+                    "$l.Arguments = '" + args.Replace("'", "''") + "'; " +
+                    "$l.WorkingDirectory = '" + workDir.Replace("'", "''") + "'; " +
+                    "$l.IconLocation = '" + iconPath.Replace("'", "''") + ",0'; " +
+                    "$l.Save()";
+                string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(escaped));
+                ProcessStartInfo psi = new ProcessStartInfo();
+                psi.FileName = "powershell.exe";
+                psi.Arguments = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand " + encoded;
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                psi.WindowStyle = ProcessWindowStyle.Hidden;
+                using (Process p = Process.Start(psi))
+                {
+                    if (p != null)
+                    {
+                        p.WaitForExit(5000);
+                    }
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private void OnCancelClick(object sender, EventArgs e)
+        {
+            if (!busy)
+            {
+                Close();
+            }
+        }
+    }
+}

@@ -32,13 +32,25 @@ jobs:
       - name: Run unit & integration tests
         run: npm run test
 
-  build-windows-tray:
-    name: Compile Windows Tray GUI
+  build-windows-installer:
+    name: Build Windows App & Standalone Installer
     runs-on: windows-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Compile AntigravityOffice.exe
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build workspaces
+        run: npm run build
+
+      - name: Build AntigravityOffice.exe & Setup Installer
         shell: powershell
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\apps\tray-win\build-tray.ps1
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\apps\tray-win\build-installer.ps1

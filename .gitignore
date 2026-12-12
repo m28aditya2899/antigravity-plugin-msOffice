@@ -8,10 +8,14 @@ coverage/
 *.crt
 *.pfx
 *.tsbuildinfo
+*.exe
+*.msi
+*.dll
+*.pdb
+*.cab
+*.sed
 Output/
 manifest-local.xml
-apps/tray-win/AntigravityOffice.exe
-apps/tray-win/AntigravityOfficeTray.exe
 apps/tray-win/antigravity-office.ico
 .DS_Store
 Thumbs.db
