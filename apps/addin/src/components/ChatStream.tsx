@@ -8,7 +8,8 @@ import {
   DismissRegular,
   ShieldLockRegular,
 } from '@fluentui/react-icons';
-import type { PendingEditProposal, PermissionOption } from '@antigravity-office/shared';
+import type { AppLanguage, PendingEditProposal, PermissionOption } from '@antigravity-office/shared';
+import { getStrings } from '../i18n.js';
 
 export interface ChatMessageItem {
   id: string;
@@ -28,6 +29,7 @@ export interface PermissionRequestItem {
 }
 
 interface ChatStreamProps {
+  lang: AppLanguage;
   messages: ChatMessageItem[];
   proposals: PendingEditProposal[];
   permissions: PermissionRequestItem[];
@@ -68,14 +70,15 @@ function stripStreamingActionBlocks(raw: string): { display: string; executing: 
   return { display: cleaned.trim(), executing };
 }
 
-function AssistantProse({ text }: { text: string }) {
+function AssistantProse({ text, lang }: { text: string; lang: AppLanguage }) {
+  const t = getStrings(lang).chat;
   if (!text) {
-    return <span style={{ color: 'var(--ag-muted)' }}>Sedang memproses...</span>;
+    return <span style={{ color: 'var(--ag-muted)' }}>{t.processing}</span>;
   }
 
   const { display, executing } = stripStreamingActionBlocks(text);
   if (!display && executing) {
-    return <span style={{ color: 'var(--ag-muted)' }}>Menjalankan perubahan di Office...</span>;
+    return <span style={{ color: 'var(--ag-muted)' }}>{t.applyingInOffice}</span>;
   }
 
   const segments = display.split(/(```[\s\S]*?```)/g);
@@ -113,20 +116,20 @@ function AssistantProse({ text }: { text: string }) {
       })}
       {executing ? (
         <p style={{ color: 'var(--ag-muted)', fontSize: '12px' }}>
-          Menjalankan perubahan di Office...
+          {t.applyingInOffice}
         </p>
       ) : null}
     </div>
   );
 }
 
-function ThoughtSection({ thought }: { thought: string }) {
+function ThoughtSection({ thought, label }: { thought: string; label: string }) {
   const [open, setOpen] = useState(false);
   return (
     <div>
       <button type="button" className="thought-toggle" onClick={() => setOpen((v) => !v)}>
         {open ? <ChevronDownRegular fontSize={14} /> : <ChevronRightRegular fontSize={14} />}
-        <span>Penalaran</span>
+        <span>{label}</span>
       </button>
       {open ? <pre className="thought-box">{thought}</pre> : null}
     </div>
@@ -134,6 +137,7 @@ function ThoughtSection({ thought }: { thought: string }) {
 }
 
 export function ChatStream(props: ChatStreamProps) {
+  const t = getStrings(props.lang).chat;
   const endRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -159,7 +163,7 @@ export function ChatStream(props: ChatStreamProps) {
         }
         return (
           <div key={msg.id} className="chat-msg-assistant">
-            {msg.thought ? <ThoughtSection thought={msg.thought} /> : null}
+            {msg.thought ? <ThoughtSection thought={msg.thought} label={t.reasoning} /> : null}
             {msg.toolCalls && msg.toolCalls.length > 0 ? (
               <div className="tool-pill-row">
                 {msg.toolCalls.map((tc) => (
@@ -169,7 +173,7 @@ export function ChatStream(props: ChatStreamProps) {
                 ))}
               </div>
             ) : null}
-            <AssistantProse text={msg.text} />
+            <AssistantProse text={msg.text} lang={props.lang} />
           </div>
         );
       })}
@@ -183,7 +187,7 @@ export function ChatStream(props: ChatStreamProps) {
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <ShieldLockRegular style={{ color: 'var(--ag-error)' }} />
             <Text weight="semibold" size={200}>
-              Izin Sandbox: {perm.title}
+              {t.permissionTitle(perm.title)}
             </Text>
           </div>
           <pre className="diff-box">{perm.argsSummary}</pre>
@@ -201,7 +205,7 @@ export function ChatStream(props: ChatStreamProps) {
                   )
                 }
               >
-                Izinkan
+                {t.allow}
               </Button>
               <Button
                 size="small"
@@ -209,12 +213,12 @@ export function ChatStream(props: ChatStreamProps) {
                 icon={<DismissRegular />}
                 onClick={() => props.onDecidePermission(perm.requestId, 'deny', false)}
               >
-                Tolak
+                {t.deny}
               </Button>
             </div>
           ) : (
             <Badge appearance="tint" color={perm.resolved === 'approved' ? 'success' : 'danger'}>
-              {perm.resolved === 'approved' ? 'Diizinkan' : 'Ditolak'}
+              {perm.resolved === 'approved' ? t.allowed : t.denied}
             </Badge>
           )}
         </div>
@@ -268,12 +272,12 @@ export function ChatStream(props: ChatStreamProps) {
                   }
                 >
                   {prop.status === 'applied'
-                    ? 'Diterapkan'
+                    ? t.statusApplied
                     : prop.status === 'rolled_back'
-                      ? 'Diurungkan'
+                      ? t.statusUndone
                       : prop.status === 'rejected'
-                        ? 'Ditolak'
-                        : 'Pratinjau'}
+                        ? t.statusDeclined
+                        : t.statusPreview}
                 </Badge>
 
                 {prop.status === 'applied' ? (
@@ -282,9 +286,9 @@ export function ChatStream(props: ChatStreamProps) {
                     appearance="subtle"
                     icon={<ArrowUndoRegular />}
                     onClick={() => props.onRollbackProposal(prop)}
-                    title="Urungkan perubahan"
+                    title={t.undoTitle}
                   >
-                    Urungkan
+                    {t.undoBtn}
                   </Button>
                 ) : null}
               </div>
@@ -300,7 +304,7 @@ export function ChatStream(props: ChatStreamProps) {
                   icon={<CheckmarkRegular />}
                   onClick={() => props.onApplyProposal(prop)}
                 >
-                  Terapkan
+                  {t.applyBtn}
                 </Button>
                 <Button
                   size="small"
@@ -308,7 +312,7 @@ export function ChatStream(props: ChatStreamProps) {
                   icon={<DismissRegular />}
                   onClick={() => props.onRejectProposal(prop.proposalId)}
                 >
-                  Tolak
+                  {t.declineBtn}
                 </Button>
               </div>
             ) : null}

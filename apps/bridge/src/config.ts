@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import type { AppLanguage } from '@antigravity-office/shared';
 
 export interface BridgeConfig {
   port: number;
@@ -79,4 +80,39 @@ export function verifyPairingToken(provided: string | undefined, expected: strin
     return false;
   }
   return crypto.timingSafeEqual(a, b);
+}
+
+export function loadUserLanguage(configDir = getConfigDir()): AppLanguage {
+  const settingsPath = path.join(configDir, 'settings.json');
+  try {
+    if (!fs.existsSync(settingsPath)) {
+      return 'en';
+    }
+    const parsed = JSON.parse(fs.readFileSync(settingsPath, 'utf8')) as {
+      language?: unknown;
+    };
+    return parsed.language === 'id' ? 'id' : 'en';
+  } catch {
+    return 'en';
+  }
+}
+
+export function saveUserLanguage(
+  language: AppLanguage,
+  configDir = getConfigDir(),
+): AppLanguage {
+  const normalized: AppLanguage = language === 'id' ? 'id' : 'en';
+  fs.mkdirSync(configDir, { recursive: true });
+  const settingsPath = path.join(configDir, 'settings.json');
+  let existing: Record<string, unknown> = {};
+  try {
+    if (fs.existsSync(settingsPath)) {
+      existing = JSON.parse(fs.readFileSync(settingsPath, 'utf8')) as Record<string, unknown>;
+    }
+  } catch {
+    existing = {};
+  }
+  existing.language = normalized;
+  fs.writeFileSync(settingsPath, JSON.stringify(existing, null, 2), 'utf8');
+  return normalized;
 }

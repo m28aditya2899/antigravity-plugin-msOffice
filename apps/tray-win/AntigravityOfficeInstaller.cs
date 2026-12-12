@@ -8,12 +8,186 @@ using System.Management;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
 namespace AntigravityOfficeInstallerApp
 {
+    internal static class UserPreferences
+    {
+        public static string GetSettingsPath()
+        {
+            string dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "AntigravityOffice");
+            return Path.Combine(dir, "settings.json");
+        }
+
+        public static string LoadLanguage()
+        {
+            try
+            {
+                string path = GetSettingsPath();
+                if (!File.Exists(path))
+                {
+                    return "en";
+                }
+                string raw = File.ReadAllText(path, Encoding.UTF8);
+                Match m = Regex.Match(raw, "\"language\"\\s*:\\s*\"([^\"]+)\"", RegexOptions.IgnoreCase);
+                if (m.Success && string.Equals(m.Groups[1].Value.Trim(), "id", StringComparison.OrdinalIgnoreCase))
+                {
+                    return "id";
+                }
+            }
+            catch
+            {
+            }
+            return "en";
+        }
+
+        public static void SaveLanguage(string lang)
+        {
+            string normalized = string.Equals(lang, "id", StringComparison.OrdinalIgnoreCase) ? "id" : "en";
+            try
+            {
+                string path = GetSettingsPath();
+                string dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+                string content = "{\r\n  \"language\": \"" + normalized + "\"\r\n}\r\n";
+                File.WriteAllText(path, content, new UTF8Encoding(false));
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    internal sealed class LanguageToggle : Control
+    {
+        private string currentLanguage = "en";
+        private int hoverIndex = -1;
+
+        public event EventHandler LanguageChanged;
+
+        public LanguageToggle()
+        {
+            SetStyle(
+                ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.UserPaint |
+                ControlStyles.OptimizedDoubleBuffer |
+                ControlStyles.ResizeRedraw |
+                ControlStyles.SupportsTransparentBackColor,
+                true);
+            BackColor = Color.Transparent;
+            Cursor = Cursors.Hand;
+        }
+
+        public string CurrentLanguage
+        {
+            get { return currentLanguage; }
+            set
+            {
+                string next = string.Equals(value, "id", StringComparison.OrdinalIgnoreCase) ? "id" : "en";
+                if (currentLanguage != next)
+                {
+                    currentLanguage = next;
+                    Invalidate();
+                }
+            }
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            int nextHover = Enabled ? (e.X < (Width / 2) ? 0 : 1) : -1;
+            if (nextHover != hoverIndex)
+            {
+                hoverIndex = nextHover;
+                Invalidate();
+            }
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            hoverIndex = -1;
+            Invalidate();
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            if (Enabled && e.Button == MouseButtons.Left)
+            {
+                string target = e.X < (Width / 2) ? "en" : "id";
+                if (currentLanguage != target)
+                {
+                    currentLanguage = target;
+                    Invalidate();
+                    if (LanguageChanged != null)
+                    {
+                        LanguageChanged(this, EventArgs.Empty);
+                    }
+                }
+            }
+            base.OnMouseClick(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            RectangleF outer = new RectangleF(0.5F, 0.5F, Width - 1.5F, Height - 1.5F);
+            using (GraphicsPath outerPath = GdiHelpers.CreateRoundedRectPath(outer, outer.Height / 2.0F))
+            using (SolidBrush bg = new SolidBrush(Color.FromArgb(19, 26, 44)))
+            using (Pen border = new Pen(Color.FromArgb(35, 47, 77), 1F))
+            {
+                e.Graphics.FillPath(bg, outerPath);
+                e.Graphics.DrawPath(border, outerPath);
+            }
+
+            float halfW = (Width - 6F) / 2.0F;
+            string[] labels = new string[] { "EN", "ID" };
+            for (int i = 0; i < 2; i++)
+            {
+                bool active = (i == 0 && currentLanguage == "en") || (i == 1 && currentLanguage == "id");
+                RectangleF pill = new RectangleF(3F + (i * halfW), 3F, halfW, Height - 6F);
+                if (active)
+                {
+                    using (GraphicsPath pillPath = GdiHelpers.CreateRoundedRectPath(pill, pill.Height / 2.0F))
+                    using (SolidBrush pillBrush = new SolidBrush(Color.FromArgb(76, 91, 230)))
+                    {
+                        e.Graphics.FillPath(pillBrush, pillPath);
+                    }
+                }
+                else if (hoverIndex == i)
+                {
+                    using (GraphicsPath pillPath = GdiHelpers.CreateRoundedRectPath(pill, pill.Height / 2.0F))
+                    using (SolidBrush hoverBrush = new SolidBrush(Color.FromArgb(32, 43, 70)))
+                    {
+                        e.Graphics.FillPath(hoverBrush, pillPath);
+                    }
+                }
+
+                Rectangle textRect = new Rectangle((int)Math.Round(pill.X), 0, (int)Math.Round(pill.Width), Height);
+                Color fg = active ? Color.White : Color.FromArgb(148, 163, 184);
+                using (Font f = new Font("Segoe UI Semibold", 8F, active ? FontStyle.Bold : FontStyle.Regular))
+                {
+                    TextRenderer.DrawText(
+                        e.Graphics,
+                        labels[i],
+                        f,
+                        textRect,
+                        fg,
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+                }
+            }
+        }
+    }
+
     internal static class GdiHelpers
     {
         public static GraphicsPath CreateRoundedRectPath(RectangleF rect, float radius)
@@ -422,12 +596,22 @@ namespace AntigravityOfficeInstallerApp
         private readonly bool uninstallMode;
         private readonly string installDir;
         private readonly float dpiScale = 1.0F;
+        private string currentLang = "en";
+        private bool hasNodeCached;
+        private bool hasAgyCached;
         private Icon appIcon;
         private Image logoImage;
 
+        private LanguageToggle langToggle;
+        private Label headerSubLabel;
+        private InlineStatusRow nodeRow;
+        private InlineStatusRow agyRow;
+        private Label locLabel;
         private CheckBox autoStartCheck;
         private CheckBox shortcutCheck;
         private CheckBox launchCheck;
+        private Label uninstallQuestionLabel;
+        private Label uninstallDetailLabel;
         private Label statusLabel;
         private DarkProgressBar progressBar;
         private RoundedButton primaryBtn;
@@ -475,6 +659,7 @@ namespace AntigravityOfficeInstallerApp
                 dpiScale = Math.Max(1.0F, g.DpiX / 96.0F);
             }
 
+            currentLang = UserPreferences.LoadLanguage();
             DoubleBuffered = true;
             AutoScaleMode = AutoScaleMode.None;
             LoadAppIcons();
@@ -487,11 +672,31 @@ namespace AntigravityOfficeInstallerApp
             {
                 BuildInstallUi();
             }
+            ApplyLanguage();
         }
 
         private int S(int px)
         {
             return (int)Math.Round(px * dpiScale);
+        }
+
+        private string T(string en, string id)
+        {
+            return currentLang == "id" ? id : en;
+        }
+
+        private void SetLanguage(string nextLang)
+        {
+            if (busy)
+            {
+                return;
+            }
+            string normalized = string.Equals(nextLang, "id", StringComparison.OrdinalIgnoreCase) ? "id" : "en";
+            if (currentLang != normalized)
+            {
+                currentLang = normalized;
+                ApplyLanguage();
+            }
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -534,7 +739,7 @@ namespace AntigravityOfficeInstallerApp
             }
         }
 
-        private void BuildHeader(int pad, string subtitleText)
+        private void BuildHeader(int pad, int contentW, string subtitleText)
         {
             Color textPrimary = Color.FromArgb(241, 245, 249);
             Color textSecondary = Color.FromArgb(148, 163, 184);
@@ -559,14 +764,25 @@ namespace AntigravityOfficeInstallerApp
             title.Location = new Point(pad + S(56), S(16));
             Controls.Add(title);
 
-            Label sub = new Label();
-            sub.Text = subtitleText;
-            sub.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-            sub.ForeColor = textSecondary;
-            sub.BackColor = Color.Transparent;
-            sub.AutoSize = true;
-            sub.Location = new Point(pad + S(57), S(41));
-            Controls.Add(sub);
+            headerSubLabel = new Label();
+            headerSubLabel.Text = subtitleText;
+            headerSubLabel.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
+            headerSubLabel.ForeColor = textSecondary;
+            headerSubLabel.BackColor = Color.Transparent;
+            headerSubLabel.AutoSize = false;
+            headerSubLabel.Location = new Point(pad + S(57), S(41));
+            headerSubLabel.Size = new Size(contentW - S(130), S(18));
+            Controls.Add(headerSubLabel);
+
+            langToggle = new LanguageToggle();
+            langToggle.Location = new Point(pad + contentW - S(66), S(19));
+            langToggle.Size = new Size(S(66), S(26));
+            langToggle.CurrentLanguage = currentLang;
+            langToggle.LanguageChanged += delegate
+            {
+                SetLanguage(langToggle.CurrentLanguage);
+            };
+            Controls.Add(langToggle);
         }
 
         private void BuildInstallUi()
@@ -577,7 +793,7 @@ namespace AntigravityOfficeInstallerApp
             Color textPrimary = Color.FromArgb(241, 245, 249);
             Color textSecondary = Color.FromArgb(148, 163, 184);
 
-            Text = "Installer: Antigravity for Office";
+            Text = "Setup: Antigravity for Office";
             Icon = appIcon;
             BackColor = bgDark;
             ForeColor = textPrimary;
@@ -591,7 +807,7 @@ namespace AntigravityOfficeInstallerApp
             int pad = S(22);
             int contentW = S(416);
 
-            BuildHeader(pad, "Installer v1.0.0 untuk Word, Excel & PowerPoint");
+            BuildHeader(pad, contentW, "Setup v1.0.0 for Word, Excel & PowerPoint");
 
             RoundedCard checkCard = new RoundedCard();
             checkCard.Location = new Point(pad, S(78));
@@ -601,31 +817,23 @@ namespace AntigravityOfficeInstallerApp
             checkCard.CornerRadius = S(14);
             Controls.Add(checkCard);
 
-            bool hasNode = ResolveNodeExecutable() != null;
-            bool hasAgy = ResolveAgyExecutable() != null;
+            hasNodeCached = ResolveNodeExecutable() != null;
+            hasAgyCached = ResolveAgyExecutable() != null;
 
-            InlineStatusRow nodeRow = new InlineStatusRow();
+            nodeRow = new InlineStatusRow();
             nodeRow.Location = new Point(S(16), S(14));
             nodeRow.Size = new Size(contentW - S(32), S(22));
             nodeRow.DotSize = S(8);
             nodeRow.DotGap = S(8);
             nodeRow.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-            nodeRow.SetStatus(
-                hasNode ? "Node.js terdeteksi dan siap digunakan" : "Node.js belum ditemukan (pasang Node.js 22+ LTS)",
-                hasNode ? Color.FromArgb(34, 197, 94) : Color.FromArgb(245, 158, 11),
-                textPrimary);
             checkCard.Controls.Add(nodeRow);
 
-            InlineStatusRow agyRow = new InlineStatusRow();
+            agyRow = new InlineStatusRow();
             agyRow.Location = new Point(S(16), S(42));
             agyRow.Size = new Size(contentW - S(32), S(22));
             agyRow.DotSize = S(8);
             agyRow.DotGap = S(8);
             agyRow.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-            agyRow.SetStatus(
-                hasAgy ? "Google Antigravity CLI (agy) siap" : "Antigravity CLI (agy) belum terdeteksi",
-                hasAgy ? Color.FromArgb(34, 197, 94) : Color.FromArgb(245, 158, 11),
-                textPrimary);
             checkCard.Controls.Add(agyRow);
 
             Panel divider = new Panel();
@@ -634,8 +842,7 @@ namespace AntigravityOfficeInstallerApp
             divider.BackColor = Color.FromArgb(30, 41, 66);
             checkCard.Controls.Add(divider);
 
-            Label locLabel = new Label();
-            locLabel.Text = "Folder pemasangan: %LOCALAPPDATA%\\Programs\\AntigravityOffice";
+            locLabel = new Label();
             locLabel.Font = new Font("Segoe UI", 8.25F, FontStyle.Regular);
             locLabel.ForeColor = textSecondary;
             locLabel.BackColor = Color.Transparent;
@@ -652,21 +859,18 @@ namespace AntigravityOfficeInstallerApp
             optCard.CornerRadius = S(14);
             Controls.Add(optCard);
 
-            autoStartCheck = CreateOptionCheck("Aktifkan otomatis saat komputer nyala (tanpa shell)", S(16), S(14), contentW - S(32), true);
+            autoStartCheck = CreateOptionCheck("", S(16), S(14), contentW - S(32), true);
             optCard.Controls.Add(autoStartCheck);
 
-            shortcutCheck = CreateOptionCheck("Buat shortcut di Start Menu & Desktop", S(16), S(46), contentW - S(32), true);
+            shortcutCheck = CreateOptionCheck("", S(16), S(46), contentW - S(32), true);
             optCard.Controls.Add(shortcutCheck);
 
-            launchCheck = CreateOptionCheck("Jalankan Antigravity for Office setelah selesai", S(16), S(78), contentW - S(32), true);
+            launchCheck = CreateOptionCheck("", S(16), S(78), contentW - S(32), true);
             optCard.Controls.Add(launchCheck);
 
             statusLabel = new Label();
-            statusLabel.Text = hasNode
-                ? "Siap memasang tanpa memerlukan hak Administrator."
-                : "Peringatan: pasang Node.js 22+ agar layanan lokal dapat berjalan.";
             statusLabel.Font = new Font("Segoe UI", 8.75F, FontStyle.Regular);
-            statusLabel.ForeColor = hasNode ? textSecondary : Color.FromArgb(253, 230, 138);
+            statusLabel.ForeColor = hasNodeCached ? textSecondary : Color.FromArgb(253, 230, 138);
             statusLabel.BackColor = Color.Transparent;
             statusLabel.TextAlign = ContentAlignment.MiddleLeft;
             statusLabel.Location = new Point(pad, S(338));
@@ -683,7 +887,6 @@ namespace AntigravityOfficeInstallerApp
             primaryBtn.Size = new Size(S(292), S(42));
             primaryBtn.CornerRadius = S(10);
             primaryBtn.Font = new Font("Segoe UI Semibold", 9.75F, FontStyle.Bold);
-            primaryBtn.Text = "Pasang Sekarang";
             primaryBtn.UseGradient = true;
             primaryBtn.Click += OnInstallPrimaryClick;
             Controls.Add(primaryBtn);
@@ -698,7 +901,6 @@ namespace AntigravityOfficeInstallerApp
             cancelBtn.PressColor = Color.FromArgb(20, 27, 44);
             cancelBtn.BorderColor = borderDark;
             cancelBtn.TextColor = textPrimary;
-            cancelBtn.Text = "Batal";
             cancelBtn.Click += OnCancelClick;
             Controls.Add(cancelBtn);
         }
@@ -739,7 +941,7 @@ namespace AntigravityOfficeInstallerApp
             int pad = S(22);
             int contentW = S(396);
 
-            BuildHeader(pad, "Penghapusan Aplikasi");
+            BuildHeader(pad, contentW, "Uninstall Application");
 
             RoundedCard infoCard = new RoundedCard();
             infoCard.Location = new Point(pad, S(78));
@@ -749,26 +951,23 @@ namespace AntigravityOfficeInstallerApp
             infoCard.CornerRadius = S(14);
             Controls.Add(infoCard);
 
-            Label q = new Label();
-            q.Text = "Hapus Antigravity for Office dari komputer ini?";
-            q.Font = new Font("Segoe UI Semibold", 10.5F, FontStyle.Bold);
-            q.ForeColor = textPrimary;
-            q.BackColor = Color.Transparent;
-            q.Location = new Point(S(16), S(14));
-            q.Size = new Size(contentW - S(32), S(24));
-            infoCard.Controls.Add(q);
+            uninstallQuestionLabel = new Label();
+            uninstallQuestionLabel.Font = new Font("Segoe UI Semibold", 10.5F, FontStyle.Bold);
+            uninstallQuestionLabel.ForeColor = textPrimary;
+            uninstallQuestionLabel.BackColor = Color.Transparent;
+            uninstallQuestionLabel.Location = new Point(S(16), S(14));
+            uninstallQuestionLabel.Size = new Size(contentW - S(32), S(24));
+            infoCard.Controls.Add(uninstallQuestionLabel);
 
-            Label detail = new Label();
-            detail.Text = "File aplikasi, pendaftaran Add-in Office, auto-start, dan shortcut akan dihapus bersih.";
-            detail.Font = new Font("Segoe UI", 8.75F, FontStyle.Regular);
-            detail.ForeColor = textSecondary;
-            detail.BackColor = Color.Transparent;
-            detail.Location = new Point(S(16), S(42));
-            detail.Size = new Size(contentW - S(32), S(40));
-            infoCard.Controls.Add(detail);
+            uninstallDetailLabel = new Label();
+            uninstallDetailLabel.Font = new Font("Segoe UI", 8.75F, FontStyle.Regular);
+            uninstallDetailLabel.ForeColor = textSecondary;
+            uninstallDetailLabel.BackColor = Color.Transparent;
+            uninstallDetailLabel.Location = new Point(S(16), S(42));
+            uninstallDetailLabel.Size = new Size(contentW - S(32), S(40));
+            infoCard.Controls.Add(uninstallDetailLabel);
 
             statusLabel = new Label();
-            statusLabel.Text = "Siap menghapus pemasangan.";
             statusLabel.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
             statusLabel.ForeColor = textSecondary;
             statusLabel.BackColor = Color.Transparent;
@@ -791,7 +990,6 @@ namespace AntigravityOfficeInstallerApp
             primaryBtn.PressColor = Color.FromArgb(127, 29, 29);
             primaryBtn.BorderColor = Color.FromArgb(220, 38, 38);
             primaryBtn.TextColor = Color.White;
-            primaryBtn.Text = "Hapus Aplikasi";
             primaryBtn.Click += OnUninstallPrimaryClick;
             Controls.Add(primaryBtn);
 
@@ -805,9 +1003,119 @@ namespace AntigravityOfficeInstallerApp
             cancelBtn.PressColor = Color.FromArgb(20, 27, 44);
             cancelBtn.BorderColor = borderDark;
             cancelBtn.TextColor = textPrimary;
-            cancelBtn.Text = "Batal";
             cancelBtn.Click += OnCancelClick;
             Controls.Add(cancelBtn);
+        }
+
+        private void ApplyLanguage()
+        {
+            if (langToggle != null)
+            {
+                langToggle.CurrentLanguage = currentLang;
+            }
+            Color textPrimary = Color.FromArgb(241, 245, 249);
+            if (!uninstallMode)
+            {
+                Text = T("Setup: Antigravity for Office", "Installer: Antigravity for Office");
+                if (headerSubLabel != null)
+                {
+                    headerSubLabel.Text = T(
+                        "Setup v1.0.0 for Word, Excel & PowerPoint",
+                        "Installer v1.0.0 untuk Word, Excel & PowerPoint");
+                }
+                if (nodeRow != null)
+                {
+                    nodeRow.SetStatus(
+                        hasNodeCached
+                            ? T("Node.js is installed and ready", "Node.js sudah terpasang dan siap")
+                            : T("Node.js not found (install Node.js 22+ LTS)", "Node.js belum ditemukan (pasang Node.js 22+ LTS)"),
+                        hasNodeCached ? Color.FromArgb(34, 197, 94) : Color.FromArgb(245, 158, 11),
+                        textPrimary);
+                }
+                if (agyRow != null)
+                {
+                    agyRow.SetStatus(
+                        hasAgyCached
+                            ? T("Google Antigravity app is ready", "Aplikasi Google Antigravity sudah siap")
+                            : T("Google Antigravity app was not found", "Aplikasi Google Antigravity belum ditemukan"),
+                        hasAgyCached ? Color.FromArgb(34, 197, 94) : Color.FromArgb(245, 158, 11),
+                        textPrimary);
+                }
+                if (locLabel != null)
+                {
+                    locLabel.Text = T(
+                        "Install folder: %LOCALAPPDATA%\\Programs\\AntigravityOffice",
+                        "Folder pemasangan: %LOCALAPPDATA%\\Programs\\AntigravityOffice");
+                }
+                if (autoStartCheck != null)
+                {
+                    autoStartCheck.Text = T(
+                        "Start automatically when Windows starts",
+                        "Aktif otomatis saat komputer menyala");
+                }
+                if (shortcutCheck != null)
+                {
+                    shortcutCheck.Text = T(
+                        "Create Start Menu & Desktop shortcuts",
+                        "Buat shortcut di Start Menu & Desktop");
+                }
+                if (launchCheck != null)
+                {
+                    launchCheck.Text = T(
+                        "Launch Antigravity for Office when done",
+                        "Jalankan Antigravity for Office setelah selesai");
+                }
+                if (statusLabel != null && !busy && !completed)
+                {
+                    statusLabel.Text = hasNodeCached
+                        ? T("Ready to install without Administrator rights.", "Siap memasang tanpa memerlukan hak Administrator.")
+                        : T("Warning: install Node.js 22+ so the background service can run.", "Peringatan: pasang Node.js 22+ agar layanan lokal dapat berjalan.");
+                }
+                if (primaryBtn != null)
+                {
+                    primaryBtn.Text = completed
+                        ? T("Done", "Selesai")
+                        : T("Install Now", "Pasang Sekarang");
+                }
+                if (cancelBtn != null)
+                {
+                    cancelBtn.Text = T("Cancel", "Batal");
+                }
+            }
+            else
+            {
+                Text = T("Uninstall: Antigravity for Office", "Hapus: Antigravity for Office");
+                if (headerSubLabel != null)
+                {
+                    headerSubLabel.Text = T("Remove Application", "Penghapusan Aplikasi");
+                }
+                if (uninstallQuestionLabel != null)
+                {
+                    uninstallQuestionLabel.Text = T(
+                        "Remove Antigravity for Office from this PC?",
+                        "Hapus Antigravity for Office dari komputer ini?");
+                }
+                if (uninstallDetailLabel != null)
+                {
+                    uninstallDetailLabel.Text = T(
+                        "App files, Office Add-in registration, auto-start, and shortcuts will be removed cleanly.",
+                        "File aplikasi, pendaftaran Add-in Office, auto-start, dan shortcut akan dihapus bersih.");
+                }
+                if (statusLabel != null && !busy && !completed)
+                {
+                    statusLabel.Text = T("Ready to uninstall.", "Siap menghapus aplikasi.");
+                }
+                if (primaryBtn != null)
+                {
+                    primaryBtn.Text = completed
+                        ? T("Done", "Selesai")
+                        : T("Uninstall", "Hapus Aplikasi");
+                }
+                if (cancelBtn != null)
+                {
+                    cancelBtn.Text = T("Cancel", "Batal");
+                }
+            }
         }
 
         private string ResolveNodeExecutable()
@@ -974,15 +1282,16 @@ namespace AntigravityOfficeInstallerApp
             launchCheck.Enabled = false;
             primaryBtn.Enabled = false;
             cancelBtn.Enabled = false;
+            if (langToggle != null) langToggle.Enabled = false;
 
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try
                 {
-                    SetProgress(8, "Menghentikan layanan yang sedang berjalan...");
+                    SetProgress(8, T("Stopping active background services...", "Menghentikan layanan yang sedang berjalan..."));
                     StopExistingServices();
 
-                    SetProgress(18, "Mengekstrak file aplikasi...");
+                    SetProgress(18, T("Extracting app files...", "Mengekstrak file aplikasi..."));
                     Directory.CreateDirectory(installDir);
 
                     long totalExtractedKB = 0;
@@ -990,7 +1299,9 @@ namespace AntigravityOfficeInstallerApp
                     {
                         if (resStream == null)
                         {
-                            throw new InvalidOperationException("Paket instalasi internal tidak ditemukan.");
+                            throw new InvalidOperationException(T(
+                                "Internal setup package was not found.",
+                                "Paket instalasi internal tidak ditemukan."));
                         }
                         using (ZipArchive archive = new ZipArchive(resStream, ZipArchiveMode.Read))
                         {
@@ -1030,13 +1341,15 @@ namespace AntigravityOfficeInstallerApp
                                 if (count > 0 && idx % 10 == 0)
                                 {
                                     int pct = 18 + (int)Math.Round((idx * 42.0) / count);
-                                    SetProgress(pct, "Mengekstrak file aplikasi...");
+                                    SetProgress(pct, T("Extracting app files...", "Mengekstrak file aplikasi..."));
                                 }
                             }
                         }
                     }
 
-                    SetProgress(64, "Menyiapkan sertifikat HTTPS & pendaftaran Add-in Office...");
+                    SetProgress(64, T(
+                        "Configuring local security & Office Add-in...",
+                        "Menyiapkan keamanan lokal & pendaftaran Add-in Office..."));
                     string setupScript = Path.Combine(installDir, "apps", "tray-win", "setup-windows.ps1");
                     string setupArgs = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"" +
                                        setupScript + "\" -RootDir \"" + installDir + "\" -Port 3791 -SkipLoginCheck";
@@ -1063,7 +1376,9 @@ namespace AntigravityOfficeInstallerApp
                         if (ps.ExitCode != 0)
                         {
                             string msg = !string.IsNullOrEmpty(errText) ? errText.Trim() : outText.Trim();
-                            throw new InvalidOperationException(!string.IsNullOrEmpty(msg) ? msg : "Setup Office gagal.");
+                            throw new InvalidOperationException(!string.IsNullOrEmpty(msg)
+                                ? msg
+                                : T("Office Add-in setup failed.", "Setup Office gagal."));
                         }
                     }
 
@@ -1085,7 +1400,9 @@ namespace AntigravityOfficeInstallerApp
                         }
                     }
 
-                    SetProgress(84, "Mendaftarkan shortcut & Apps Windows...");
+                    SetProgress(84, T(
+                        "Creating shortcuts & Windows app entry...",
+                        "Mendaftarkan shortcut & Apps Windows..."));
                     string appExe = Path.Combine(installDir, "apps", "tray-win", "AntigravityOffice.exe");
                     string icoPath = Path.Combine(installDir, "apps", "tray-win", "antigravity-office.ico");
                     string uninstallerPath = Path.Combine(installDir, "Uninstall.exe");
@@ -1125,9 +1442,11 @@ namespace AntigravityOfficeInstallerApp
                         try { if (File.Exists(startMenuLnk)) File.Delete(startMenuLnk); } catch { }
                     }
 
+                    UserPreferences.SaveLanguage(currentLang);
+
                     if (launchAfter && File.Exists(appExe))
                     {
-                        SetProgress(95, "Menjalankan Antigravity for Office...");
+                        SetProgress(95, T("Starting Antigravity for Office...", "Menjalankan Antigravity for Office..."));
                         ProcessStartInfo appPsi = new ProcessStartInfo();
                         appPsi.FileName = appExe;
                         appPsi.Arguments = "--root \"" + installDir + "\" --port 3791";
@@ -1141,10 +1460,13 @@ namespace AntigravityOfficeInstallerApp
                         {
                             busy = false;
                             completed = true;
+                            if (langToggle != null) langToggle.Enabled = true;
                             progressBar.Value = 100;
-                            statusLabel.Text = "Instalasi Selesai! Add-in siap dipakai di Word, Excel & PowerPoint.";
+                            statusLabel.Text = T(
+                                "Setup complete! Ready to use in Word, Excel & PowerPoint.",
+                                "Instalasi Selesai! Siap dipakai di Word, Excel & PowerPoint.");
                             statusLabel.ForeColor = Color.FromArgb(134, 239, 172);
-                            primaryBtn.Text = "Selesai";
+                            primaryBtn.Text = T("Done", "Selesai");
                             primaryBtn.UseGradient = true;
                             primaryBtn.Enabled = true;
                             cancelBtn.Visible = false;
@@ -1159,12 +1481,13 @@ namespace AntigravityOfficeInstallerApp
                         BeginInvoke(new MethodInvoker(delegate
                         {
                             busy = false;
+                            if (langToggle != null) langToggle.Enabled = true;
                             autoStartCheck.Enabled = true;
                             shortcutCheck.Enabled = true;
                             launchCheck.Enabled = true;
                             primaryBtn.Enabled = true;
                             cancelBtn.Enabled = true;
-                            statusLabel.Text = "Gagal memasang: " + ex.Message;
+                            statusLabel.Text = T("Setup failed: ", "Gagal memasang: ") + ex.Message;
                             statusLabel.ForeColor = Color.FromArgb(252, 165, 165);
                         }));
                     }
@@ -1187,15 +1510,18 @@ namespace AntigravityOfficeInstallerApp
             busy = true;
             primaryBtn.Enabled = false;
             cancelBtn.Enabled = false;
+            if (langToggle != null) langToggle.Enabled = false;
 
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try
                 {
-                    SetProgress(15, "Menghentikan Antigravity for Office...");
+                    SetProgress(15, T("Stopping Antigravity for Office...", "Menghentikan Antigravity for Office..."));
                     StopExistingServices();
 
-                    SetProgress(40, "Menghapus pengaturan Auto-Start & pendaftaran Office...");
+                    SetProgress(40, T(
+                        "Removing auto-start & Office Add-in settings...",
+                        "Menghapus pengaturan auto-start & pendaftaran Office..."));
                     try
                     {
                         using (RegistryKey rk = Registry.CurrentUser.OpenSubKey(RunRegPath, true))
@@ -1234,7 +1560,9 @@ namespace AntigravityOfficeInstallerApp
                     }
                     catch { }
 
-                    SetProgress(70, "Menghapus shortcut dan data katalog...");
+                    SetProgress(70, T(
+                        "Removing shortcuts & catalog files...",
+                        "Menghapus shortcut dan data katalog..."));
                     string desktopLnk = Path.Combine(
                         Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                         "Antigravity for Office.lnk");
@@ -1268,10 +1596,13 @@ namespace AntigravityOfficeInstallerApp
                         {
                             busy = false;
                             completed = true;
+                            if (langToggle != null) langToggle.Enabled = true;
                             progressBar.Value = 100;
-                            statusLabel.Text = "Antigravity for Office berhasil dihapus.";
+                            statusLabel.Text = T(
+                                "Antigravity for Office has been removed.",
+                                "Antigravity for Office berhasil dihapus.");
                             statusLabel.ForeColor = Color.FromArgb(134, 239, 172);
-                            primaryBtn.Text = "Selesai";
+                            primaryBtn.Text = T("Done", "Selesai");
                             primaryBtn.UseGradient = true;
                             primaryBtn.Enabled = true;
                             cancelBtn.Visible = false;
@@ -1286,9 +1617,10 @@ namespace AntigravityOfficeInstallerApp
                         BeginInvoke(new MethodInvoker(delegate
                         {
                             busy = false;
+                            if (langToggle != null) langToggle.Enabled = true;
                             primaryBtn.Enabled = true;
                             cancelBtn.Enabled = true;
-                            statusLabel.Text = "Gagal menghapus: " + ex.Message;
+                            statusLabel.Text = T("Uninstall failed: ", "Gagal menghapus: ") + ex.Message;
                             statusLabel.ForeColor = Color.FromArgb(252, 165, 165);
                         }));
                     }

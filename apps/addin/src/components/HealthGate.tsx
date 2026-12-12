@@ -4,9 +4,12 @@ import {
   DismissCircleRegular,
   PersonAccountsRegular,
 } from '@fluentui/react-icons';
-import type { AuthStatusResponse, HealthResponse } from '@antigravity-office/shared';
+import type { AppLanguage, AuthStatusResponse, HealthResponse } from '@antigravity-office/shared';
+import { getStrings } from '../i18n.js';
 
 interface HealthGateProps {
+  lang: AppLanguage;
+  onChangeLang: (lang: AppLanguage) => void;
   loading: boolean;
   loginBusy: boolean;
   health: HealthResponse | null;
@@ -37,6 +40,7 @@ function StepStatus({ ok, label, detail }: { ok: boolean; label: string; detail:
 }
 
 export function HealthGate(props: HealthGateProps) {
+  const t = getStrings(props.lang).health;
   const bridgeOk = Boolean(props.health?.ok);
   const agyOk = Boolean(props.health?.agyFound);
   const authOk = Boolean(props.auth?.authenticated);
@@ -44,49 +48,57 @@ export function HealthGate(props: HealthGateProps) {
   return (
     <main className="pane-main" style={{ justifyContent: 'center' }}>
       <div className="action-card" style={{ padding: '16px', gap: '12px' }}>
-        <h1 className="welcome-title" style={{ fontSize: '20px', textAlign: 'left' }}>
-          Hubungkan Antigravity
-        </h1>
+        <div className="health-header-row">
+          <h1 className="welcome-title" style={{ fontSize: '20px', textAlign: 'left' }}>
+            {t.title}
+          </h1>
+          <div className="health-lang-group" role="group" aria-label="Language">
+            {(['en', 'id'] as AppLanguage[]).map((code) => (
+              <button
+                key={code}
+                type="button"
+                className={`effort-btn ${props.lang === code ? 'active' : ''}`}
+                aria-pressed={props.lang === code}
+                onClick={() => props.onChangeLang(code)}
+                style={{ padding: '3px 8px' }}
+              >
+                {code.toUpperCase()}
+              </button>
+            ))}
+          </div>
+        </div>
 
         <Text size={200} style={{ color: 'var(--ag-muted)' }}>
-          Menggunakan sesi langganan Google resmi melalui Antigravity CLI tanpa API Key.
+          {t.subtitle}
         </Text>
 
         {props.loading ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Spinner size="tiny" />
             <Text size={200} style={{ color: 'var(--ag-muted)' }}>
-              Memeriksa Local Bridge & sesi Google...
+              {t.checking}
             </Text>
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <StepStatus
               ok={bridgeOk}
-              label="1. Windows Local Bridge"
+              label={t.serviceLabel}
               detail={
                 bridgeOk
-                  ? `Aktif di port ${props.health?.port} (${props.health?.tlsEnabled ? 'HTTPS' : 'HTTP'})`
-                  : 'Layanan belum aktif. Jalankan aplikasi Antigravity for Office.'
+                  ? t.serviceOk(props.health?.port, props.health?.tlsEnabled ? 'HTTPS' : 'HTTP')
+                  : t.serviceDown
               }
             />
             <StepStatus
               ok={agyOk}
-              label="2. Antigravity CLI (agy)"
-              detail={
-                agyOk
-                  ? `Terdeteksi: ${props.health?.agyPath ?? 'agy'}`
-                  : 'Binary agy.exe belum ditemukan.'
-              }
+              label={t.appLabel}
+              detail={agyOk ? t.appOk : t.appMissing}
             />
             <StepStatus
               ok={authOk}
-              label="3. Sesi Langganan Google"
-              detail={
-                authOk
-                  ? 'Terhubung dengan akun Google aktif.'
-                  : props.auth?.reason ?? 'Silakan login dengan akun Google berlangganan.'
-              }
+              label={t.accountLabel}
+              detail={authOk ? t.accountOk : props.auth?.reason ?? t.accountMissing}
             />
           </div>
         )}
@@ -105,11 +117,11 @@ export function HealthGate(props: HealthGateProps) {
               disabled={props.loginBusy}
               onClick={props.onLogin}
             >
-              {props.loginBusy ? 'Membuka Login Google...' : 'Login dengan Akun Google'}
+              {props.loginBusy ? t.signInOpening : t.signInBtn}
             </Button>
           ) : null}
           <Button appearance="secondary" onClick={props.onRetry} disabled={props.loading}>
-            Periksa Ulang
+            {t.retryBtn}
           </Button>
         </div>
       </div>

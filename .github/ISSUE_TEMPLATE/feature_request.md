@@ -1,15 +1,15 @@
 ---
-name: Permintaan Fitur
-about: Usulkan fitur baru atau peningkatan untuk Antigravity for Microsoft Office
-title: "[Fitur] "
+name: Feature Request
+about: Suggest a new feature or improvement for Antigravity for Microsoft Office
+title: "[Feature] "
 labels: enhancement
 ---
 
-## Ringkasan Ide
-Jelaskan fitur atau perbaikan yang Anda usulkan.
+## Summary
+Describe the feature or improvement you would like to see.
 
-## Skenario Penggunaan
-Jelaskan bagaimana fitur ini membantu alur kerja di Word, Excel, PowerPoint, atau Cross-Office Hub.
+## Use Case
+Explain how this helps workflows in Word, Excel, PowerPoint, or Cross-Office Hub.
 
-## Alternatif / Referensi (Opsional)
-Tambahkan referensi UI atau contoh kasus bila ada.
+## Alternatives / References (Optional)
+Add UI sketches, screenshots, or examples if available.

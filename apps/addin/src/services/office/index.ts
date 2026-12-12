@@ -1,4 +1,5 @@
 import type {
+  AppLanguage,
   ApplyMode,
   ContextScope,
   HostApp,
@@ -129,7 +130,7 @@ export function extractFileNameFromUrl(rawUrl: string | undefined | null): strin
   }
 }
 
-export function getDocumentTitle(hostApp: HostApp): string {
+export function getDocumentTitle(hostApp: HostApp, lang: AppLanguage = 'en'): string {
   try {
     const url = (window as unknown as { Office?: typeof Office }).Office?.context?.document?.url;
     const fileName = extractFileNameFromUrl(url);
@@ -139,9 +140,10 @@ export function getDocumentTitle(hostApp: HostApp): string {
   } catch {
     // ignore
   }
-  if (hostApp === 'excel') return 'Excel (Belum Disimpan)';
-  if (hostApp === 'powerpoint') return 'PowerPoint (Belum Disimpan)';
-  return 'Word (Belum Disimpan)';
+  const suffix = lang === 'id' ? 'Belum Disimpan' : 'Unsaved';
+  if (hostApp === 'excel') return `Excel (${suffix})`;
+  if (hostApp === 'powerpoint') return `PowerPoint (${suffix})`;
+  return `Word (${suffix})`;
 }
 
 function getFileUrlAsync(): Promise<string | null> {
@@ -175,7 +177,10 @@ function shortenLabel(raw: string, maxLen = 30): string {
   return `${clean.slice(0, maxLen - 1)}…`;
 }
 
-export async function resolveDocumentTitle(hostApp: HostApp): Promise<string> {
+export async function resolveDocumentTitle(
+  hostApp: HostApp,
+  lang: AppLanguage = 'en',
+): Promise<string> {
   const fromProps = await getFileUrlAsync();
   if (fromProps) {
     return fromProps;
@@ -263,7 +268,11 @@ export async function resolveDocumentTitle(hostApp: HostApp): Promise<string> {
             }
           }
         }
-        return slides.items.length > 0 ? `Presentasi (${slides.items.length} slide)` : null;
+        return slides.items.length > 0
+          ? lang === 'id'
+            ? `Presentasi (${slides.items.length} slide)`
+            : `Presentation (${slides.items.length} slides)`
+          : null;
       });
       if (title) {
         return title;
@@ -273,7 +282,7 @@ export async function resolveDocumentTitle(hostApp: HostApp): Promise<string> {
     // ignore
   }
 
-  return getDocumentTitle(hostApp);
+  return getDocumentTitle(hostApp, lang);
 }
 
 export function getStablePeerId(): string {

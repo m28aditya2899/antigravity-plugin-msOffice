@@ -635,6 +635,52 @@ body,
   color: #ffffff;
 }
 
+.lang-segment {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+  background: var(--ag-bg);
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid var(--ag-border);
+}
+
+.lang-pill-btn {
+  appearance: none;
+  border: 1px solid var(--ag-border);
+  background: var(--ag-chip);
+  color: var(--ag-text);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 3px 7px;
+  border-radius: 7px;
+  line-height: 1.2;
+}
+
+.lang-pill-btn:hover {
+  background: var(--ag-surface-hover);
+  border-color: var(--ag-accent);
+}
+
+.health-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.health-lang-group {
+  display: inline-grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 3px;
+  background: var(--ag-bg);
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--ag-border);
+  flex-shrink: 0;
+}
+
 .popover-footer-btn {
   appearance: none;
   border: none;

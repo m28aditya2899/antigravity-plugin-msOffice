@@ -8,6 +8,8 @@ import type {
   PendingEditProposal,
 } from './office.js';
 
+export type AppLanguage = 'en' | 'id';
+
 export interface HealthResponse {
   ok: boolean;
   version: string;
@@ -18,6 +20,7 @@ export interface HealthResponse {
   agyPath?: string;
   officeOnlyMode: boolean;
   sandboxEnabled: boolean;
+  language?: AppLanguage;
 }
 
 export interface UsageBucket {

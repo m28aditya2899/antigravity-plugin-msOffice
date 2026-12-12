@@ -5,6 +5,7 @@ import https from 'node:https';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type {
+  AppLanguage,
   ApplyMode,
   ClientWsMessage,
   HealthResponse,
@@ -30,7 +31,14 @@ import {
   triggerAgyInteractiveLogin,
 } from './agy-cli.js';
 import { findLocalTlsMaterials } from './certs.js';
-import { loadOrCreateBridgeConfig, verifyPairingToken, type BridgeConfig } from './config.js';
+import {
+  getConfigDir,
+  loadOrCreateBridgeConfig,
+  loadUserLanguage,
+  saveUserLanguage,
+  verifyPairingToken,
+  type BridgeConfig,
+} from './config.js';
 import { OfficeHub } from './hub.js';
 import { SnapshotStore } from './snapshot-store.js';
 
@@ -163,19 +171,40 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function renderAuthSuccessHtml(email?: string): string {
+function renderAuthSuccessHtml(email?: string, lang: AppLanguage = 'en'): string {
   const safeEmail = email ? escapeHtml(email) : '';
   const emailPillHtml = safeEmail
     ? `<div class="email-pill"><span class="dot"></span><span>${safeEmail}</span></div>`
     : '';
+  const isId = lang === 'id';
+  const copy = isId
+    ? {
+        htmlLang: 'id',
+        title: 'Login Berhasil | Antigravity for Office',
+        heading: 'Login Google Berhasil!',
+        desc: 'Akun Google Anda kini terhubung ke Antigravity for Microsoft Office.',
+        button: 'Tutup Tab Ini',
+        hint: 'Anda bisa langsung kembali ke Word, Excel, atau PowerPoint.',
+        fallbackHint:
+          'Silakan tutup tab ini dan kembali ke Word, Excel, atau PowerPoint.',
+      }
+    : {
+        htmlLang: 'en',
+        title: 'Sign-In Complete | Antigravity for Office',
+        heading: 'Google Sign-In Successful!',
+        desc: 'Your Google account is now connected to Antigravity for Microsoft Office.',
+        button: 'Close This Tab',
+        hint: 'You can return directly to Word, Excel, or PowerPoint.',
+        fallbackHint: 'Please close this tab and return to Word, Excel, or PowerPoint.',
+      };
 
   return `<!doctype html>
-<html lang="id">
+<html lang="${copy.htmlLang}">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/png" href="/taskpane/assets/antigravity-icon-32.png" />
-    <title>Login Berhasil | Antigravity for Office</title>
+    <title>${copy.title}</title>
     <style>
       :root { color-scheme: dark; }
       * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -329,22 +358,22 @@ function renderAuthSuccessHtml(email?: string): string {
           </svg>
         </div>
       </div>
-      <h1>Login Google Berhasil!</h1>
+      <h1>${copy.heading}</h1>
       ${emailPillHtml}
-      <p class="desc">Akun Google Anda kini terhubung ke Antigravity for Microsoft Office.</p>
+      <p class="desc">${copy.desc}</p>
       <div class="hosts">
         <span class="host-chip">Word</span>
         <span class="host-chip">Excel</span>
         <span class="host-chip">PowerPoint</span>
       </div>
-      <button type="button" class="btn" id="closeTabBtn">Tutup Tab Ini</button>
-      <p class="hint" id="hintText">Anda bisa langsung kembali ke Word, Excel, atau PowerPoint.</p>
+      <button type="button" class="btn" id="closeTabBtn">${copy.button}</button>
+      <p class="hint" id="hintText">${copy.hint}</p>
     </main>
     <script>
       document.getElementById('closeTabBtn').addEventListener('click', function () {
         window.close();
         setTimeout(function () {
-          document.getElementById('hintText').textContent = 'Silakan tutup tab ini dan kembali ke Word, Excel, atau PowerPoint.';
+          document.getElementById('hintText').textContent = ${JSON.stringify(copy.fallbackHint)};
         }, 180);
       });
     </script>
@@ -386,12 +415,14 @@ async function readJsonBody(req: http.IncomingMessage): Promise<Record<string, u
 
 export async function startBridgeServer(opts?: {
   config?: BridgeConfig;
+  configDir?: string;
   port?: number;
   allowHttp?: boolean;
   addinDistDir?: string;
   deps?: BridgeDeps;
 }): Promise<RunningBridge> {
-  const config = opts?.config ?? loadOrCreateBridgeConfig();
+  const configDir = opts?.configDir ?? getConfigDir();
+  const config = opts?.config ?? loadOrCreateBridgeConfig(configDir);
   const targetPort = opts?.port ?? config.port;
   const allowHttp = opts?.allowHttp ?? process.env.BRIDGE_ALLOW_HTTP === '1';
   const deps: Required<BridgeDeps> = {
@@ -558,6 +589,7 @@ export async function startBridgeServer(opts?: {
         agyPath: agyPath ?? undefined,
         officeOnlyMode: !config.includeDefaultCustomizations,
         sandboxEnabled: config.defaultSandbox,
+        language: loadUserLanguage(configDir),
       };
       sendJson(res, 200, health);
       return;
@@ -566,11 +598,16 @@ export async function startBridgeServer(opts?: {
     if (reqUrl.pathname === '/auth-success' && req.method === 'GET') {
       const rawEmail = reqUrl.searchParams.get('email')?.trim();
       const email = rawEmail && rawEmail.length <= 120 ? rawEmail : undefined;
+      const langParam = reqUrl.searchParams.get('lang')?.trim().toLowerCase();
+      const lang: AppLanguage =
+        langParam === 'id' || langParam === 'en'
+          ? langParam
+          : loadUserLanguage(configDir);
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'no-store',
       });
-      res.end(renderAuthSuccessHtml(email));
+      res.end(renderAuthSuccessHtml(email, lang));
       return;
     }
 
@@ -615,6 +652,17 @@ export async function startBridgeServer(opts?: {
       if (reqUrl.pathname === '/conversations' && req.method === 'GET') {
         const conversations = await deps.getConversations();
         sendJson(res, 200, { conversations });
+        return;
+      }
+      if (reqUrl.pathname === '/preferences' && req.method === 'GET') {
+        sendJson(res, 200, { language: loadUserLanguage(configDir) });
+        return;
+      }
+      if (reqUrl.pathname === '/preferences' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const requested: AppLanguage = body.language === 'id' ? 'id' : 'en';
+        const saved = saveUserLanguage(requested, configDir);
+        sendJson(res, 200, { ok: true, language: saved });
         return;
       }
       if (reqUrl.pathname === '/hub/peers' && req.method === 'GET') {
@@ -829,6 +877,7 @@ export async function startBridgeServer(opts?: {
             hub.updateSnapshot(state.peerId, msg.context);
           }
 
+          const isId = loadUserLanguage(configDir) === 'id';
           const linkedPeers: HubPeerInfo[] = [];
           const linkedBlocks: string[] = [];
           if (Array.isArray(msg.linkedPeerIds) && msg.linkedPeerIds.length > 0) {
@@ -837,7 +886,9 @@ export async function startBridgeServer(opts?: {
                 fromTitle: state.documentTitle,
                 fromHostApp: state.hostApp,
                 phase: 'reading',
-                message: `${state.documentTitle} sedang membaca konteks file ini...`,
+                message: isId
+                  ? `${state.documentTitle} sedang membaca isi file ini...`
+                  : `${state.documentTitle} is reading this file...`,
               });
             }
             const results = await Promise.all(
@@ -853,7 +904,9 @@ export async function startBridgeServer(opts?: {
                   fromTitle: state.documentTitle,
                   fromHostApp: state.hostApp,
                   phase: 'generating',
-                  message: `${state.documentTitle} sedang menganalisis & menyiapkan perubahan...`,
+                  message: isId
+                    ? `${state.documentTitle} sedang menyiapkan perubahan...`
+                    : `${state.documentTitle} is preparing changes...`,
                 });
               }
             }
@@ -882,7 +935,7 @@ export async function startBridgeServer(opts?: {
                 fromTitle: state.documentTitle,
                 fromHostApp: state.hostApp,
                 phase: 'done',
-                message: 'Selesai memproses.',
+                message: isId ? 'Selesai memproses.' : 'Done processing.',
               });
             }
           }

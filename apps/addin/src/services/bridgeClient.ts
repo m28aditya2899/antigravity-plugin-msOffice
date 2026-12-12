@@ -1,4 +1,5 @@
 import type {
+  AppLanguage,
   AuthStatusResponse,
   ClientWsMessage,
   ConversationSummary,
@@ -49,7 +50,7 @@ export class BridgeClient {
       method: 'POST',
     });
     if (!res.ok) {
-      throw new Error(`Gagal pairing dengan Local Bridge (HTTP ${res.status}).`);
+      throw new Error(`Unable to pair with Antigravity background service (HTTP ${res.status}).`);
     }
     const data = (await res.json()) as { token: string };
     this.pairingToken = data.token;
@@ -68,7 +69,7 @@ export class BridgeClient {
     });
     const body = (await res.json()) as T & { error?: string };
     if (!res.ok) {
-      throw new Error(body.error ?? `Request gagal (${res.status})`);
+      throw new Error(body.error ?? `Request failed (${res.status})`);
     }
     return body;
   }
@@ -76,7 +77,7 @@ export class BridgeClient {
   async getHealth(): Promise<HealthResponse> {
     const res = await fetch(`${this.baseUrl}/health`);
     if (!res.ok) {
-      throw new Error(`Bridge tidak merespons (HTTP ${res.status}).`);
+      throw new Error(`Background service is not responding (HTTP ${res.status}).`);
     }
     return (await res.json()) as HealthResponse;
   }
@@ -88,6 +89,13 @@ export class BridgeClient {
   triggerLogin(): Promise<{ ok: boolean; message: string }> {
     return this.authedFetch<{ ok: boolean; message: string }>('/auth/login', {
       method: 'POST',
+    });
+  }
+
+  setLanguage(language: AppLanguage): Promise<{ ok: boolean; language: AppLanguage }> {
+    return this.authedFetch<{ ok: boolean; language: AppLanguage }>('/preferences', {
+      method: 'POST',
+      body: JSON.stringify({ language }),
     });
   }
 
@@ -135,7 +143,7 @@ export class BridgeClient {
       };
 
       ws.onerror = () => {
-        reject(new Error('Gagal membuka WebSocket ke Local Bridge.'));
+        reject(new Error('Unable to connect to the Antigravity background service.'));
       };
 
       ws.onmessage = (event) => {
@@ -164,7 +172,7 @@ export class BridgeClient {
 
   sendWs(msg: ClientWsMessage): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-      throw new Error('Koneksi WebSocket ke Local Bridge belum tersambung.');
+      throw new Error('Connection to the Antigravity background service is not open.');
     }
     this.ws.send(JSON.stringify(msg));
   }

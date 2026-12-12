@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FluentProvider, webDarkTheme, webLightTheme } from '@fluentui/react-components';
 import type {
+  AppLanguage,
   ApplyMode,
   AuthStatusResponse,
   ContextScope,
@@ -20,6 +21,7 @@ import { ChatStream, type ChatMessageItem, type PermissionRequestItem } from './
 import { ComposerBar } from './components/ComposerBar.js';
 import { HealthGate } from './components/HealthGate.js';
 import { WelcomeCanvas } from './components/WelcomeCanvas.js';
+import { getStrings, loadStoredLanguage, saveStoredLanguage } from './i18n.js';
 import { BridgeClient } from './services/bridgeClient.js';
 import { extractOfficeActions } from './services/office/actionParser.js';
 import {
@@ -38,33 +40,35 @@ function createProposalFromRpc(
   req: OfficeRpcRequest,
   hostApp: HostApp,
   applyMode: ApplyMode,
+  lang: AppLanguage,
 ): PendingEditProposal {
+  const tApp = getStrings(lang).app;
   const params = req.params;
-  const summary = String(params.summary ?? `Perubahan ${req.method}`);
+  const summary = String(params.summary ?? `Update (${req.method})`);
   let actionType: EditActionType = 'word_replace_selection';
   let targetRef = hostApp.toUpperCase();
   let diffPreview = JSON.stringify(params, null, 2);
 
   if (req.method === 'word.apply_edit') {
     actionType = (params.actionType as EditActionType) ?? 'word_replace_selection';
-    targetRef = actionType === 'word_replace_all' ? 'Seluruh Dokumen Word' : 'Seleksi Word';
+    targetRef = actionType === 'word_replace_all' ? tApp.wordDocTarget : tApp.wordSelectionTarget;
     diffPreview = String(params.content ?? '');
   } else if (req.method === 'word.add_comment') {
     actionType = 'word_comment';
-    targetRef = 'Komentar Seleksi Word';
+    targetRef = tApp.wordCommentTarget;
     diffPreview = String(params.commentText ?? '');
   } else if (req.method === 'excel.write_batch') {
     actionType = 'excel_write_batch';
-    targetRef = 'Batch Range Excel';
+    targetRef = tApp.excelBatchTarget;
   } else if (req.method === 'excel.manage_sheet') {
     actionType = 'excel_manage_sheet';
-    targetRef = `Sheet: ${String(params.sheetName ?? '')}`;
+    targetRef = tApp.excelSheetPrefix(String(params.sheetName ?? ''));
   } else if (req.method === 'ppt.edit_slides') {
     actionType = (params.actionType as EditActionType) ?? 'ppt_edit_slides';
-    targetRef = 'Presentasi PowerPoint';
+    targetRef = tApp.pptDeckTarget;
   } else if (req.method === 'ppt.update_notes') {
     actionType = 'ppt_update_notes';
-    targetRef = `Slide ${String(params.slideIndex ?? 1)} Notes`;
+    targetRef = tApp.pptNotesTarget(String(params.slideIndex ?? 1));
     diffPreview = String(params.notes ?? '');
   }
 
@@ -114,6 +118,7 @@ export function App() {
   const [isOfficeHost, setIsOfficeHost] = useState(false);
   const [hostApp, setHostApp] = useState<HostApp>('word');
   const [isDarkTheme, setIsDarkTheme] = useState(true);
+  const [lang, setLang] = useState<AppLanguage>(() => loadStoredLanguage());
 
   const [healthLoading, setHealthLoading] = useState(true);
   const [loginBusy, setLoginBusy] = useState(false);
@@ -154,11 +159,13 @@ export function App() {
   applyModeRef.current = applyMode;
   const hostAppRef = useRef(hostApp);
   hostAppRef.current = hostApp;
+  const langRef = useRef(lang);
+  langRef.current = lang;
   const latestAssistantTextRef = useRef('');
   const sessionReadyRef = useRef(sessionReady);
   sessionReadyRef.current = sessionReady;
   const selfPeerIdRef = useRef<string>(getStablePeerId());
-  const documentTitleRef = useRef<string>('Word (Aktif)');
+  const documentTitleRef = useRef<string>(getStrings(lang).app.unsavedTitle.word);
   const hubPeersRef = useRef<HubPeerInfo[]>([]);
   hubPeersRef.current = hubPeers;
   const pendingRemoteCallsRef = useRef(
@@ -191,7 +198,12 @@ export function App() {
           return;
         }
 
-        const proposal = createProposalFromRpc(req, hostAppRef.current, applyModeRef.current);
+        const proposal = createProposalFromRpc(
+          req,
+          hostAppRef.current,
+          applyModeRef.current,
+          langRef.current,
+        );
         if (applyModeRef.current === 'direct' || applyModeRef.current === 'track_changes') {
           await adapter.applyProposal(proposal, applyModeRef.current);
           proposal.status = 'applied';
@@ -214,7 +226,7 @@ export function App() {
               result: {
                 queuedForPreview: true,
                 proposalId: proposal.proposalId,
-                message: 'Perubahan ditampilkan untuk disetujui pengguna.',
+                message: 'Queued for user approval.',
               },
             },
           });
@@ -225,7 +237,7 @@ export function App() {
           response: {
             rpcId: req.rpcId,
             ok: false,
-            error: err instanceof Error ? err.message : 'Gagal menjalankan aksi Office.',
+            error: err instanceof Error ? err.message : 'Unable to run Office action.',
           },
         });
       }
@@ -294,7 +306,7 @@ export function App() {
               type: 'hub.peer_context_response',
               rpcId: msg.rpcId,
               ok: false,
-              error: err instanceof Error ? err.message : 'Gagal membaca dokumen.',
+              error: err instanceof Error ? err.message : 'Unable to read document.',
             });
           }
         })();
@@ -305,11 +317,12 @@ export function App() {
         void (async () => {
           try {
             await adapterRef.current.applyProposal(msg.proposal, msg.applyMode);
+            const suffix = getStrings(langRef.current).app.remoteSummarySuffix(msg.fromTitle);
             setProposals((prev) => [
               ...prev,
               {
                 ...msg.proposal,
-                summary: `${msg.proposal.summary} (dari ${msg.fromTitle})`,
+                summary: `${msg.proposal.summary} ${suffix}`,
                 status: 'applied',
               },
             ]);
@@ -324,7 +337,7 @@ export function App() {
               type: 'hub.remote_action_result',
               rpcId: msg.rpcId,
               ok: false,
-              error: err instanceof Error ? err.message : 'Gagal menerapkan aksi remote.',
+              error: err instanceof Error ? err.message : 'Unable to apply remote action.',
             });
           }
         })();
@@ -346,14 +359,14 @@ export function App() {
               type: 'hub.remote_action_result',
               rpcId: msg.rpcId,
               ok,
-              error: ok ? undefined : 'Snapshot rollback tidak tersedia.',
+              error: ok ? undefined : 'Undo snapshot is unavailable.',
             });
           } catch (err) {
             bridge.sendWs({
               type: 'hub.remote_action_result',
               rpcId: msg.rpcId,
               ok: false,
-              error: err instanceof Error ? err.message : 'Gagal rollback.',
+              error: err instanceof Error ? err.message : 'Unable to undo change.',
             });
           }
         })();
@@ -514,21 +527,25 @@ export function App() {
                         });
                       });
                       if (!res.ok) {
-                        throw new Error(res.error ?? 'Aksi lintas-file gagal.');
+                        throw new Error(
+                          res.error ?? getStrings(langRef.current).app.applyLinkedError,
+                        );
                       }
                     } else {
                       await adapterRef.current.applyProposal(prop, applyModeRef.current);
                     }
                     prop.status = 'applied';
                   } catch (err) {
+                    const errText = err instanceof Error ? err.message : String(err);
                     setMessages((prev) => [
                       ...prev,
                       {
                         id: crypto.randomUUID(),
                         role: 'system',
-                        text: `Gagal menerapkan "${prop.summary}": ${
-                          err instanceof Error ? err.message : String(err)
-                        }`,
+                        text: getStrings(langRef.current).app.applyErrorPrefix(
+                          prop.summary,
+                          errText,
+                        ),
                       },
                     ]);
                   }
@@ -566,6 +583,10 @@ export function App() {
       try {
         const h = await bridge.getHealth();
         setHealth(h);
+        if (h.language === 'en' || h.language === 'id') {
+          setLang(h.language);
+          saveStoredLanguage(h.language);
+        }
         if (!h.agyFound) {
           setAuth({ authenticated: false, agyFound: false });
           setBootPhase('error');
@@ -599,7 +620,7 @@ export function App() {
         });
       } catch (err) {
         setHealthError(
-          err instanceof Error ? err.message : 'Gagal terhubung ke Windows Local Bridge.',
+          err instanceof Error ? err.message : getStrings(langRef.current).app.connectError,
         );
         setBootPhase('error');
       } finally {
@@ -610,11 +631,15 @@ export function App() {
   );
 
   useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+
+  useEffect(() => {
     const unsubWs = bridge.onMessage(handleServerMessage);
     let unsubSelection = () => {};
 
     const syncDocumentTitle = async () => {
-      const resolved = await resolveDocumentTitle(hostAppRef.current);
+      const resolved = await resolveDocumentTitle(hostAppRef.current, langRef.current);
       if (resolved && resolved !== documentTitleRef.current) {
         documentTitleRef.current = resolved;
         if (sessionReadyRef.current) {
@@ -640,7 +665,7 @@ export function App() {
       setIsOfficeHost(info.isOfficeHost);
       setHostApp(info.hostApp);
       setIsDarkTheme(info.isDarkTheme);
-      documentTitleRef.current = await resolveDocumentTitle(info.hostApp);
+      documentTitleRef.current = await resolveDocumentTitle(info.hostApp, langRef.current);
       void refreshSelectionLabel();
       unsubSelection = subscribeSelectionChange(() => {
         void refreshSelectionLabel();
@@ -659,6 +684,12 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const handleChangeLang = (nextLang: AppLanguage) => {
+    const saved = saveStoredLanguage(nextLang);
+    setLang(saved);
+    void bridge.setLanguage(saved).catch(() => {});
+  };
+
   const handleLogin = async () => {
     setLoginBusy(true);
     setHealthError(null);
@@ -669,7 +700,9 @@ export function App() {
       }
       await checkHealthAndConnect(hostApp);
     } catch (err) {
-      setHealthError(err instanceof Error ? err.message : 'Gagal menjalankan login Google.');
+      setHealthError(
+        err instanceof Error ? err.message : getStrings(langRef.current).app.signInError,
+      );
     } finally {
       setLoginBusy(false);
     }
@@ -709,7 +742,7 @@ export function App() {
         {
           id: crypto.randomUUID(),
           role: 'system',
-          text: err instanceof Error ? err.message : 'Gagal membaca konteks dokumen.',
+          text: err instanceof Error ? err.message : getStrings(langRef.current).app.readContextError,
         },
       ]);
     }
@@ -746,7 +779,7 @@ export function App() {
 
   const handleSwitchMockHost = (nextHost: HostApp) => {
     adapterRef.current = new BrowserMockAdapter(nextHost);
-    documentTitleRef.current = getDocumentTitle(nextHost);
+    documentTitleRef.current = getDocumentTitle(nextHost, lang);
     setHostApp(nextHost);
     if (nextHost !== 'word' && applyMode === 'track_changes') {
       setApplyMode('direct');
@@ -765,20 +798,21 @@ export function App() {
     }
   };
 
+  const t = getStrings(lang);
   const visibleSelection = selectionDismissed ? null : selectionLabel;
   const bootLabel =
     bootPhase === 'connecting'
-      ? 'Menghubungkan ke Antigravity...'
+      ? t.boot.connecting
       : bootPhase === 'auth'
-        ? 'Memverifikasi sesi Google...'
-        : 'Menyiapkan ruang chat...';
+        ? t.boot.auth
+        : t.boot.session;
 
   return (
     <FluentProvider theme={isDarkTheme ? webDarkTheme : webLightTheme}>
       <div className="pane-shell" data-theme={isDarkTheme ? 'dark' : 'light'}>
         {!isOfficeHost ? (
           <div className="mock-host-bar">
-            <span>Simulasi:</span>
+            <span>{t.app.previewBar}</span>
             {(['word', 'excel', 'powerpoint'] as HostApp[]).map((h) => (
               <button
                 key={h}
@@ -786,7 +820,7 @@ export function App() {
                 className={`mock-host-btn ${hostApp === h ? 'active' : ''}`}
                 onClick={() => handleSwitchMockHost(h)}
               >
-                {h === 'word' ? 'Word' : h === 'excel' ? 'Excel' : 'PowerPoint'}
+                {t.app.simHostLabel[h]}
               </button>
             ))}
           </div>
@@ -794,6 +828,8 @@ export function App() {
 
         {bootPhase === 'error' ? (
           <HealthGate
+            lang={lang}
+            onChangeLang={handleChangeLang}
             loading={healthLoading}
             loginBusy={loginBusy}
             health={health}
@@ -809,6 +845,7 @@ export function App() {
             <main className="pane-main">
               {messages.length === 0 && proposals.length === 0 ? (
                 <WelcomeCanvas
+                  lang={lang}
                   hostApp={hostApp}
                   disabled={!sessionReady || streaming}
                   tier={tier}
@@ -817,6 +854,7 @@ export function App() {
                 />
               ) : (
                 <ChatStream
+                  lang={lang}
                   messages={messages}
                   proposals={proposals}
                   permissions={permissions}
@@ -841,7 +879,7 @@ export function App() {
                           {
                             id: crypto.randomUUID(),
                             role: 'system',
-                            text: res.error ?? 'Gagal menerapkan ke file terhubung.',
+                            text: res.error ?? t.app.applyLinkedError,
                           },
                         ]);
                         return;
@@ -926,6 +964,8 @@ export function App() {
             ) : null}
 
             <ComposerBar
+              lang={lang}
+              onChangeLang={handleChangeLang}
               hostApp={hostApp}
               value={input}
               onChange={setInput}

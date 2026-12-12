@@ -1,14 +1,14 @@
-## Ringkasan Perubahan
-Jelaskan perubahan yang dilakukan pada Pull Request ini.
+## Summary
+Describe the changes made in this Pull Request.
 
-## Jenis Perubahan
-- [ ] Perbaikan bug
-- [ ] Fitur baru
-- [ ] Pembaruan dokumentasi / konfigurasi
-- [ ] Refaktorisasi kode
+## Type of Change
+- [ ] Bug fix
+- [ ] New feature
+- [ ] Documentation / configuration update
+- [ ] Code refactoring
 
-## Daftar Periksa Verifikasi
-- [ ] `npm run build` lulus tanpa error
-- [ ] `npm run typecheck` lulus tanpa error
-- [ ] `npm run test` lulus seluruhnya
-- [ ] `.\apps\tray-win\build-tray.ps1` lulus bila menyentuh `apps/tray-win`
+## Verification Checklist
+- [ ] `npm run build` passes cleanly
+- [ ] `npm run typecheck` passes cleanly
+- [ ] `npm run test` passes all tests
+- [ ] `.\apps\tray-win\build-tray.ps1` compiles cleanly if `apps/tray-win` was modified

@@ -11,9 +11,18 @@ import {
   LinkRegular,
   StopRegular,
 } from '@fluentui/react-icons';
-import type { ApplyMode, HostApp, HubPeerInfo, ModelInfo } from '@antigravity-office/shared';
+import type {
+  AppLanguage,
+  ApplyMode,
+  HostApp,
+  HubPeerInfo,
+  ModelInfo,
+} from '@antigravity-office/shared';
+import { getStrings } from '../i18n.js';
 
 interface ComposerBarProps {
+  lang: AppLanguage;
+  onChangeLang: (lang: AppLanguage) => void;
   hostApp: HostApp;
   value: string;
   onChange: (val: string) => void;
@@ -44,6 +53,11 @@ const EFFORT_OPTIONS = [
   { value: 'xhigh', short: 'Extra' },
 ];
 
+const LANGUAGE_OPTIONS: Array<{ value: AppLanguage; label: string }> = [
+  { value: 'en', label: 'English' },
+  { value: 'id', label: 'Bahasa Indonesia' },
+];
+
 const HOST_SHORT: Record<HostApp, string> = {
   excel: 'XL',
   word: 'WD',
@@ -62,6 +76,7 @@ function formatCompactModelName(models: ModelInfo[], selectedModel: string): str
 }
 
 export function ComposerBar(props: ComposerBarProps) {
+  const t = getStrings(props.lang).composer;
   const [pickerOpen, setPickerOpen] = useState(false);
   const [hubOpen, setHubOpen] = useState(false);
   const pickerRef = useRef<HTMLDivElement | null>(null);
@@ -96,10 +111,10 @@ export function ComposerBar(props: ComposerBarProps) {
 
   const modeTooltip =
     props.applyMode === 'direct'
-      ? 'Edit Langsung: Aktif (klik untuk ganti ke Preview Diff)'
+      ? t.modeDirect
       : props.applyMode === 'track_changes'
-        ? 'Track Changes Word: Aktif (klik untuk ganti ke Preview Diff)'
-        : 'Preview Diff: Aktif (klik untuk ganti ke Edit Langsung)';
+        ? t.modeTrackChanges
+        : t.modePreview;
 
   const isAutoApply = props.applyMode === 'direct' || props.applyMode === 'track_changes';
   const effortLabel = EFFORT_OPTIONS.find((e) => e.value === props.effort)?.short ?? props.effort;
@@ -107,7 +122,7 @@ export function ComposerBar(props: ComposerBarProps) {
 
   return (
     <div className="composer-dock">
-      <div className="disclaimer-line">Antigravity adalah AI dan dapat membuat kesalahan.</div>
+      <div className="disclaimer-line">{t.disclaimer}</div>
 
       {linkedPeers.length > 0 ? (
         <div className="linked-peers-row">
@@ -123,8 +138,8 @@ export function ComposerBar(props: ComposerBarProps) {
                 type="button"
                 className="selection-pill-clear"
                 onClick={() => props.onToggleLinkPeer(peer.peerId)}
-                aria-label={`Lepas koneksi ${peer.documentTitle}`}
-                title="Putuskan koneksi file ini"
+                aria-label={t.removeLinkedFile(peer.documentTitle)}
+                title={t.disconnectFileTitle}
               >
                 <DismissRegular fontSize={12} />
               </button>
@@ -148,8 +163,8 @@ export function ComposerBar(props: ComposerBarProps) {
             type="button"
             className="selection-pill-clear"
             onClick={props.onClearSelection}
-            aria-label="Gunakan konteks seluruh dokumen"
-            title="Abaikan seleksi"
+            aria-label={t.useFullDocAria}
+            title={t.ignoreSelectionTitle}
           >
             <DismissRegular fontSize={14} />
           </button>
@@ -159,9 +174,9 @@ export function ComposerBar(props: ComposerBarProps) {
       <div className="composer-box">
         <textarea
           className="composer-input"
-          aria-label="Tulis pesan untuk Antigravity"
+          aria-label={t.inputAria}
           rows={1}
-          placeholder="Tanya Antigravity untuk membantu..."
+          placeholder={t.inputPlaceholder}
           value={props.value}
           disabled={props.disabled}
           onChange={(e) => {
@@ -184,8 +199,8 @@ export function ComposerBar(props: ComposerBarProps) {
             type="button"
             className="send-btn"
             onClick={props.onStop}
-            aria-label="Hentikan"
-            title="Hentikan respons"
+            aria-label={t.stopAria}
+            title={t.stopTitle}
           >
             <StopRegular fontSize={16} />
           </button>
@@ -195,8 +210,8 @@ export function ComposerBar(props: ComposerBarProps) {
             className="send-btn"
             disabled={props.disabled || !props.value.trim()}
             onClick={props.onSend}
-            aria-label="Kirim"
-            title="Kirim (Enter)"
+            aria-label={t.sendAria}
+            title={t.sendTitle}
           >
             <ArrowUpRegular fontSize={16} />
           </button>
@@ -205,12 +220,12 @@ export function ComposerBar(props: ComposerBarProps) {
 
       <div className="bottom-bar">
         <div className="bottom-left">
-          <Tooltip content="Percakapan baru" relationship="label">
+          <Tooltip content={t.newChat} relationship="label">
             <button
               type="button"
               className="icon-btn"
               onClick={props.onNewChat}
-              aria-label="Percakapan baru"
+              aria-label={t.newChat}
             >
               <AddRegular fontSize={17} />
             </button>
@@ -221,7 +236,7 @@ export function ComposerBar(props: ComposerBarProps) {
               type="button"
               className={`icon-btn ${isAutoApply ? 'active' : ''}`}
               onClick={props.onCycleApplyMode}
-              aria-label="Ubah mode penerapan edit"
+              aria-label={t.changeApplyModeAria}
               aria-pressed={isAutoApply}
             >
               <FastForwardRegular fontSize={17} />
@@ -230,13 +245,10 @@ export function ComposerBar(props: ComposerBarProps) {
 
           <div className="hub-picker-anchor" ref={hubRef}>
             {hubOpen ? (
-              <div className="hub-popover" role="dialog" aria-label="Hub Antar File Office">
-                <div className="popover-section-label">Hub antar file Office</div>
+              <div className="hub-popover" role="dialog" aria-label={t.hubDialogAria}>
+                <div className="popover-section-label">{t.hubTitle}</div>
                 {props.hubPeers.length === 0 ? (
-                  <div className="hub-empty-tip">
-                    Buka file Word, Excel, atau PowerPoint lain dan jalankan panel Antigravity di
-                    sana untuk menghubungkannya ke sesi ini.
-                  </div>
+                  <div className="hub-empty-tip">{t.hubEmptyTip}</div>
                 ) : (
                   <div className="model-popover-list">
                     {props.hubPeers.map((peer) => {
@@ -267,8 +279,8 @@ export function ComposerBar(props: ComposerBarProps) {
             <Tooltip
               content={
                 linkedPeers.length > 0
-                  ? `${linkedPeers.length} file Office terhubung`
-                  : 'Hubungkan file Word / Excel / PowerPoint lain'
+                  ? t.hubConnectedTooltip(linkedPeers.length)
+                  : t.hubConnectTooltip
               }
               relationship="label"
             >
@@ -279,7 +291,7 @@ export function ComposerBar(props: ComposerBarProps) {
                   setPickerOpen(false);
                   setHubOpen((v) => !v);
                 }}
-                aria-label="Hubungkan file Office lain"
+                aria-label={t.hubConnectAria}
                 aria-expanded={hubOpen}
                 style={{ position: 'relative' }}
               >
@@ -290,12 +302,23 @@ export function ComposerBar(props: ComposerBarProps) {
               </button>
             </Tooltip>
           </div>
+
+          <Tooltip content={t.langToggleTitle} relationship="label">
+            <button
+              type="button"
+              className="lang-pill-btn"
+              onClick={() => props.onChangeLang(props.lang === 'en' ? 'id' : 'en')}
+              aria-label={t.langToggleTitle}
+            >
+              {props.lang.toUpperCase()}
+            </button>
+          </Tooltip>
         </div>
 
         <div className="model-picker-anchor" ref={pickerRef}>
           {pickerOpen ? (
-            <div className="model-popover" role="dialog" aria-label="Pilih Model dan Effort">
-              <div className="popover-section-label">Model</div>
+            <div className="model-popover" role="dialog" aria-label={t.modelDialogAria}>
+              <div className="popover-section-label">{t.modelLabel}</div>
               <div className="model-popover-list">
                 {props.models.map((m) => {
                   const active = m.modelId === props.selectedModel;
@@ -317,7 +340,7 @@ export function ComposerBar(props: ComposerBarProps) {
               </div>
 
               <div className="popover-divider" />
-              <div className="popover-section-label">Tingkat penalaran</div>
+              <div className="popover-section-label">{t.reasoningLabel}</div>
               <div className="effort-segment">
                 {EFFORT_OPTIONS.map((opt) => (
                   <button
@@ -332,6 +355,22 @@ export function ComposerBar(props: ComposerBarProps) {
               </div>
 
               <div className="popover-divider" />
+              <div className="popover-section-label">{t.languageLabel}</div>
+              <div className="lang-segment" role="group" aria-label={t.languageLabel}>
+                {LANGUAGE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className={`effort-btn ${props.lang === opt.value ? 'active' : ''}`}
+                    aria-pressed={props.lang === opt.value}
+                    onClick={() => props.onChangeLang(opt.value)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="popover-divider" />
               <button
                 type="button"
                 className="popover-footer-btn"
@@ -341,7 +380,7 @@ export function ComposerBar(props: ComposerBarProps) {
                 }}
               >
                 <ArrowSyncRegular fontSize={14} />
-                <span>Periksa ulang Bridge & Kuota</span>
+                <span>{t.refreshConnection}</span>
               </button>
             </div>
           ) : null}
@@ -354,7 +393,7 @@ export function ComposerBar(props: ComposerBarProps) {
               setPickerOpen((v) => !v);
             }}
             aria-expanded={pickerOpen}
-            title="Pilih Model & Effort"
+            title={t.modelTriggerTitle}
           >
             <span>{formatCompactModelName(props.models, props.selectedModel)}</span>
             <span className="model-effort-muted">{effortLabel}</span>

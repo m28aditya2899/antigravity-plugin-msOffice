@@ -1,21 +1,21 @@
 # Windows App & Installer
 
-Folder ini berisi komponen native Windows untuk menjalankan dan memasang **Antigravity for Microsoft Office** secara senyap tanpa jendela CMD/PowerShell:
+This folder contains the native Windows components that install and run **Antigravity for Microsoft Office** quietly in the background with no console windows:
 
-- [`AntigravityOffice.cs`](AntigravityOffice.cs): Aplikasi GUI Control Panel & System Tray Windows Forms (`.NET Framework 4.x`, target `winexe` tanpa jendela console) dengan status layanan langsung, deteksi akun Google (`agy login --status`), tombol **Aktifkan / Matikan Layanan**, **Muat Ulang**, switch **Aktif otomatis saat komputer nyala**, serta dialog **Akun Google** in-app tanpa terminal.
-- [`AntigravityOfficeInstaller.cs`](AntigravityOfficeInstaller.cs): Aplikasi GUI **Installer & Uninstaller Windows** standalone bertema gelap Windows 11 (`Output/AntigravityOfficeSetup-1.0.0.exe`), lengkap dengan pengecekan prasyarat (`Node.js` & `agy`), opsi Auto-Start & shortcut Start Menu/Desktop, serta uninstaller bawaan (`--uninstall`).
-- [`build-tray.ps1`](build-tray.ps1): Menghasilkan ikon multi-resolusi `antigravity-office.ico` dari aset `apps/addin/public/assets/` dan mengompilasi `AntigravityOffice.exe` menggunakan `csc.exe`.
-- [`build-installer.ps1`](build-installer.ps1): Mengemas payload produksi minimal (`packages/shared`, `apps/bridge`, `apps/addin`, `apps/tray-win`, dependensi runtime `ws`) dan mengompilasi single-file installer `Output/AntigravityOfficeSetup-1.0.0.exe`.
-- [`setup-windows.ps1`](setup-windows.ps1): Membuat sertifikat TLS localhost 2-tier terpercaya (`Antigravity Office Local CA`) di `CurrentUser\Root`, mendaftarkan manifest ke `HKCU:\Software\Microsoft\Office\16.0\WEF\Developer`, membuat shortcut Start Menu **Antigravity for Office**, dan mengatur Auto-Start tanpa shell.
+- [`AntigravityOffice.cs`](AntigravityOffice.cs): Windows Forms Desktop Control Panel & System Tray app (`.NET Framework 4.x`, `winexe` target) with live service status, Google account sign-in (`agy login --status`), Start / Stop / Restart controls, background auto-start switch, in-app Google Account dialog, and live **EN / ID language toggle** synced with `%LOCALAPPDATA%\AntigravityOffice\settings.json`.
+- [`AntigravityOfficeInstaller.cs`](AntigravityOfficeInstaller.cs): Standalone Windows **Setup & Uninstaller GUI** (`Output/AntigravityOfficeSetup-1.0.0.exe`) with dark Windows 11 styling, prerequisite checks (`Node.js` & `agy`), EN/ID language switcher, Start Menu/Desktop shortcut options, and built-in `--uninstall` support.
+- [`build-tray.ps1`](build-tray.ps1): Generates the multi-resolution `antigravity-office.ico` from `apps/addin/public/assets/` and compiles `AntigravityOffice.exe` with `csc.exe`.
+- [`build-installer.ps1`](build-installer.ps1): Packages the minimal production payload (`packages/shared`, `apps/bridge`, `apps/addin`, `apps/tray-win`, runtime `ws`) and builds the single-file `Output/AntigravityOfficeSetup-1.0.0.exe`.
+- [`setup-windows.ps1`](setup-windows.ps1): Sets up the trusted local 2-tier TLS certificate (`Antigravity Office Local CA`) in `CurrentUser\Root`, registers the add-in manifest under `HKCU:\Software\Microsoft\Office\16.0\WEF\Developer`, creates the Start Menu shortcut, and configures quiet background auto-start.
 
-## Build Lokal
+## Local Build
 
-Setelah menjalankan `npm run build` di root repositori:
+After running `npm run build` at the repository root:
 
 ```powershell
-# Setup & jalankan langsung di mesin dev
+# Set up and launch directly in development
 powershell -NoProfile -ExecutionPolicy Bypass -File .\apps\tray-win\setup-windows.ps1 -StartTray -EnableAutoStart
 
-# Bangun standalone installer (Output/AntigravityOfficeSetup-1.0.0.exe)
+# Build standalone installer (Output/AntigravityOfficeSetup-1.0.0.exe)
 npm run build:installer
 ```

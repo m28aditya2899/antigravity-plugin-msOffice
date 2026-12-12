@@ -1,26 +1,27 @@
 ---
-name: Laporan Bug
-about: Laporkan kendala atau bug pada Antigravity for Microsoft Office
+name: Bug Report
+about: Report an issue or bug in Antigravity for Microsoft Office
 title: "[Bug] "
 labels: bug
 ---
 
-## Deskripsi Masalah
-Jelaskan bug yang terjadi secara singkat dan jelas.
+## Problem Description
+Briefly describe what went wrong.
 
-## Langkah Reproduksi
-1. Buka aplikasi ...
-2. Klik bagian ...
-3. Terjadi error ...
+## Steps to Reproduce
+1. Open Word / Excel / PowerPoint ...
+2. Click ...
+3. Error occurs ...
 
-## Hasil yang Diharapkan
-Jelaskan perilaku yang seharusnya terjadi.
+## Expected Behavior
+Describe what you expected to happen.
 
-## Lingkungan
+## Environment
 - **OS**: Windows 10 / Windows 11
-- **Microsoft Office**: Word / Excel / PowerPoint (versi)
+- **Microsoft Office**: Word / Excel / PowerPoint (version)
+- **Language**: English / Bahasa Indonesia
 - **Node.js**: `node -v`
-- **Antigravity CLI**: `agy --version` / status login
+- **Antigravity**: `agy --version`
 
-## Screenshot atau Log Tambahan
-Lampirkan screenshot atau potongan log dari `%LOCALAPPDATA%\AntigravityOffice\logs\` (hapus data sensitif bila ada).
+## Screenshots or Logs (Optional)
+Attach screenshots or log snippets from `%LOCALAPPDATA%\AntigravityOffice\logs\` (remove any sensitive details first).

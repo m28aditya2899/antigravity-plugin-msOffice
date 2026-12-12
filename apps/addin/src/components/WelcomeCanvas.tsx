@@ -1,73 +1,8 @@
-import type { HostApp, TierInfo, UsageResponse } from '@antigravity-office/shared';
-
-interface SkillSuggestion {
-  command: string;
-  prompt: string;
-}
-
-const HOST_SKILLS: Record<HostApp, SkillSuggestion[]> = {
-  excel: [
-    {
-      command: '/analisis-sheet',
-      prompt:
-        'Analisis isi sheet/range aktif ini, temukan insight utama, dan deteksi jika ada anomali angka atau rumus.',
-    },
-    {
-      command: '/bersihkan-data',
-      prompt:
-        'Periksa kebersihan data pada sheet/range ini dan rapikan format atau isi yang tidak konsisten menggunakan tool Excel.',
-    },
-    {
-      command: '/buat-rumus',
-      prompt:
-        'Buatkan rumus Excel yang tepat untuk tabel/range aktif dan tuliskan hasilnya dengan excel_write_batch.',
-    },
-    {
-      command: '/ringkasan-workbook',
-      prompt:
-        'Buat worksheet ringkasan eksekutif dari seluruh sheet di workbook ini menggunakan tool Excel.',
-    },
-  ],
-  word: [
-    {
-      command: '/revisi-dokumen',
-      prompt:
-        'Periksa, rapikan struktur, ejaan, dan kejelasan seluruh dokumen Word ini menggunakan tool Word.',
-    },
-    {
-      command: '/ringkas-dokumen',
-      prompt: 'Buat ringkasan eksekutif dari dokumen ini dalam poin-poin yang jelas.',
-    },
-    {
-      command: '/perbaiki-bahasa',
-      prompt: 'Sempurnakan tata bahasa dan gaya penulisan teks yang dipilih agar lebih profesional.',
-    },
-    {
-      command: '/review-komentar',
-      prompt: 'Berikan komentar review kritis pada bagian aktif menggunakan word_add_comment.',
-    },
-  ],
-  powerpoint: [
-    {
-      command: '/susun-deck',
-      prompt: 'Evaluasi alur presentasi dan susun ulang atau lengkapi isi seluruh slide agar lebih kuat.',
-    },
-    {
-      command: '/rapikan-slide',
-      prompt: 'Perbaiki struktur dan ketajaman teks seluruh slide presentasi ini menggunakan ppt_edit_slides.',
-    },
-    {
-      command: '/speaker-notes',
-      prompt: 'Buatkan speaker notes yang natural untuk setiap slide pada deck ini menggunakan ppt_update_notes.',
-    },
-    {
-      command: '/slide-kesimpulan',
-      prompt: 'Tambahkan slide kesimpulan dan langkah tindak lanjut berdasarkan isi seluruh presentasi.',
-    },
-  ],
-};
+import type { AppLanguage, HostApp, TierInfo, UsageResponse } from '@antigravity-office/shared';
+import { getStrings } from '../i18n.js';
 
 interface WelcomeCanvasProps {
+  lang: AppLanguage;
   hostApp: HostApp;
   disabled: boolean;
   tier?: TierInfo;
@@ -102,6 +37,7 @@ function AntigravityMark() {
 }
 
 export function WelcomeCanvas(props: WelcomeCanvasProps) {
+  const t = getStrings(props.lang).welcome;
   const geminiBucket = props.usage?.groups
     .find((g) => g.name.toLowerCase().includes('gemini'))
     ?.buckets.find((b) => b.window === '5h' || b.window === 'weekly');
@@ -112,13 +48,13 @@ export function WelcomeCanvas(props: WelcomeCanvasProps) {
     <div className="welcome-wrap">
       <AntigravityMark />
       <h1 className="welcome-title">
-        Mulai cepat dengan
+        {t.titleLine1}
         <br />
-        perintah berikut:
+        {t.titleLine2}
       </h1>
 
       <div className="welcome-skills">
-        {HOST_SKILLS[props.hostApp].map((skill) => (
+        {t.skills[props.hostApp].map((skill) => (
           <button
             key={skill.command}
             type="button"
@@ -132,8 +68,8 @@ export function WelcomeCanvas(props: WelcomeCanvasProps) {
       </div>
 
       <div className="welcome-sub">
-        {props.tier?.name ?? 'Sesi Langganan Google'}
-        {quotaPct ? ` • Kuota ${quotaPct}` : ''}
+        {props.tier?.name ?? t.defaultTier}
+        {quotaPct ? ` • ${t.quotaPrefix} ${quotaPct}` : ''}
       </div>
     </div>
   );

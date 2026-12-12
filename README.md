@@ -2,60 +2,63 @@
   <img src="apps/addin/public/assets/antigravity-icon-80.png" alt="Antigravity for Microsoft Office" width="76" height="76" />
   <h1>Antigravity for Microsoft Office</h1>
   <p>
-    Add-in berbasis AI untuk <strong>Microsoft Word, Excel, dan PowerPoint</strong> di Windows Desktop<br />
-    yang terhubung langsung ke <strong>sesi langganan Google resmi (<code>agy</code> CLI)</strong>, tanpa API Key Gemini terpisah dan tanpa <em>scraping</em> cookie.
+    <strong>English</strong> &nbsp;|&nbsp; <a href="README.id.md">Bahasa Indonesia</a>
+  </p>
+  <p>
+    AI assistant add-in for <strong>Microsoft Word, Excel, and PowerPoint</strong> on Windows Desktop<br />
+    powered directly by your <strong>official Google subscription via Antigravity</strong>, with no separate Gemini API key required.
   </p>
   <p>
     <img src="https://img.shields.io/badge/version-v1.0.0-6378ff?style=flat-square" alt="Version v1.0.0" />
     <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0ea5e9?style=flat-square" alt="Windows 10/11" />
     <img src="https://img.shields.io/badge/hosts-Word%20%C2%B7%20Excel%20%C2%B7%20PowerPoint-38bdf8?style=flat-square" alt="Word Excel PowerPoint" />
-    <img src="https://img.shields.io/badge/node-%3E%3D22.0.0-22c55e?style=flat-square" alt="Node.js 22+" />
+    <img src="https://img.shields.io/badge/languages-EN%20%C2%B7%20ID-4c5be6?style=flat-square" alt="Languages EN and ID" />
     <img src="https://img.shields.io/badge/license-MIT-8b5cf6?style=flat-square" alt="MIT License" />
   </p>
 </div>
 
 ---
 
-## Fitur Utama
+## Key Features
 
-- **Autentikasi langganan Google resmi (`agy` CLI)**: menggunakan sesi akun Google resmi Anda (`agy acp` dan `agy login`) untuk membaca model, kuota, dan *reasoning effort* (`Low` sampai `Extra`) tanpa API Key.
-- **Full Access di Office**: AI mengeksekusi perubahan nyata langsung di dokumen aktif:
-  - **Excel**: baca seluruh sheet/workbook, tulis nilai & rumus batch, buat sheet baru, format sel/border, buat tabel/chart, sort/clear/hapus, hingga *conditional formatting*.
-  - **Word**: baca struktur dokumen, edit/ganti paragraf & HTML, sisipkan tabel, *find & replace*, *Track Changes*, komentar review, dan header/footer.
-  - **PowerPoint**: buat slide baru, edit judul & isi banyak slide sekaligus, atur *speaker notes*, reorder, dan tambah/hapus shape.
-- **Direct Apply, Preview Diff, dan Rollback**: mendukung eksekusi langsung (*Direct Apply*) atau peninjauan perubahan (*Preview Diff*), lengkap dengan tombol **Urungkan** 1 klik.
-- **Cross-Office Hub (Lintas File)**: hubungkan file Excel, Word, dan PowerPoint yang sedang terbuka secara langsung, misalnya memakai data workbook Excel untuk menyusun laporan Word atau presentasi PowerPoint.
-- **Aplikasi Desktop GUI & System Tray Native (`AntigravityOffice.exe`)**:
-  - Tampilan **Windows 11 Dark Fluent** dengan bahasa umum yang jelas.
-  - Berjalan senyap di System Tray dan saat **Windows Startup tanpa memunculkan jendela CMD/terminal**.
-  - Alur **Login Akun Google** serta **Ganti/Keluar Akun** berjalan penuh di dalam aplikasi GUI dan browser, diakhiri halaman konfirmasi `https://localhost:3791/auth-success`.
+- **Official Google Subscription Sign-In (`agy`)**: Uses your existing Google Antigravity subscription session to access available models, quota status, and reasoning depth (`Low` to `Extra`) without any separate API key.
+- **Full Direct Document Control**: Antigravity applies edits directly inside your open files:
+  - **Excel**: Read entire workbooks and sheets, write values and formulas in batch, create or organize sheets, format cells and borders, create tables and charts, sort/clear ranges, and add conditional formatting.
+  - **Word**: Read full documents, rewrite or insert formatted content and tables, find & replace, track changes, add review comments, and update headers/footers.
+  - **PowerPoint**: Create and reorder slides, edit titles and bullet lists across multiple slides, write speaker notes, and add or modify shapes and tables.
+- **Direct Apply, Preview Changes & 1-Click Undo**: Choose whether edits apply immediately (or with Word Track Changes) or pause for preview approval, with a 1-click **Undo** button.
+- **Cross-Office Hub (Multi-File Workflow)**: Link open Excel, Word, and PowerPoint files together so data from an Excel workbook can generate a Word report or PowerPoint presentation directly.
+- **Quiet Windows Desktop App (`AntigravityOffice.exe`)**:
+  - Clean **Windows 11 dark design** with live status, Google account sign-in dialog, and an **EN / ID language toggle**.
+  - Starts quietly in the system tray in the background with no command-line windows popping up.
+  - Supports **English (default)** and **Bahasa Indonesia**, automatically synced between the installer, desktop app, and Office task pane.
 
-## Arsitektur Sistem
+## System Architecture
 
 ```mermaid
 flowchart LR
-  Office["Word / Excel / PowerPoint<br/>(Office.js Task Pane)"] <-->|"WSS / HTTPS (127.0.0.1:3791)<br/>Origin + Pairing Token"| Bridge["Local Bridge Server<br/>(@antigravity-office/bridge)"]
+  Office["Word / Excel / PowerPoint<br/>(Office Task Pane)"] <-->|"Local WSS / HTTPS (127.0.0.1:3791)<br/>Origin + Pairing Token"| Bridge["Local Bridge Server<br/>(@antigravity-office/bridge)"]
   Bridge <-->|"Cross-Office Hub<br/>Context & Remote Actions"| Hub["OfficeHub<br/>(Live Peer Sync)"]
   Bridge <-->|"JSON-RPC 2.0 stdio<br/>(Office-Only Sandbox)"| Agy["Google Antigravity CLI<br/>(agy acp)"]
-  Tray["AntigravityOffice.exe<br/>(WinForms GUI + System Tray)"] -->|"Kelola Siklus Hidup<br/>(CreateNoWindow)"| Bridge
+  Tray["AntigravityOffice.exe<br/>(Desktop App + System Tray)"] -->|"Background Lifecycle<br/>(No Console Window)"| Bridge
 ```
 
-## Prasyarat
+## Requirements
 
-1. **Windows 10 / Windows 11 (64-bit)** dengan Microsoft WebView2 Runtime.
-2. **Microsoft Word, Excel, dan/atau PowerPoint Desktop** (Microsoft 365 atau Office 2021+).
+1. **Windows 10 or Windows 11 (64-bit)** with Microsoft WebView2 Runtime.
+2. **Microsoft Word, Excel, and/or PowerPoint Desktop** (Microsoft 365 or Office 2021+).
 3. **Node.js 22+ LTS**.
-4. **Google Antigravity CLI (`agy`)** terpasang di sistem (`%LOCALAPPDATA%\agy\bin\agy.exe` atau di `PATH`).
+4. **Google Antigravity (`agy`)** installed on your PC (`%LOCALAPPDATA%\agy\bin\agy.exe` or on `PATH`).
 
-## Instalasi Cepat (1 Klik di Windows)
+## Quick Setup on Windows (1 Click)
 
-### Opsi 1: Unduh Installer Windows (Direkomendasikan)
+### Option 1: Download the Windows Installer (Recommended)
 
-1. Unduh **`AntigravityOfficeSetup-1.0.0.exe`** dari halaman [**GitHub Releases Terbaru**](https://github.com/m28aditya2899/antigravity-plugin-msOffice/releases/latest).
-2. Jalankan installer tersebut, lalu klik **Pasang Sekarang** (tanpa perlu hak Administrator).
-3. Setelah selesai, buka Word, Excel, atau PowerPoint untuk langsung memakai Add-in.
+1. Download **`AntigravityOfficeSetup-1.0.0.exe`** from [**Latest GitHub Releases**](https://github.com/m28aditya2899/antigravity-plugin-msOffice/releases/latest).
+2. Run the setup app, select your preferred language (**EN** or **ID**), and click **Install Now** (no Administrator rights needed).
+3. Open Word, Excel, or PowerPoint, go to the **Home** tab, and click **Antigravity**.
 
-### Opsi 2: Instalasi dari Source Code
+### Option 2: Install from Source Code
 
 ```powershell
 git clone https://github.com/m28aditya2899/antigravity-plugin-msOffice.git
@@ -63,72 +66,69 @@ cd antigravity-plugin-msOffice
 .\install-antigravity-office.bat
 ```
 
-Skrip [`install-antigravity-office.bat`](install-antigravity-office.bat) akan otomatis:
-1. Memeriksa Node.js & `agy` CLI.
-2. Memasang dependensi workspace (`npm install`) dan membangun paket (`npm run build`).
-3. Menyiapkan sertifikat HTTPS lokal 2-tier terpercaya (`Antigravity Office Local CA`) di Windows `CurrentUser\Root` agar WebView2 Office menerima `https://localhost:3791`.
-4. Mendaftarkan manifest Add-in Multi-Host di `HKCU:\Software\Microsoft\Office\16.0\WEF\Developer` tanpa memerlukan hak Administrator.
-5. Mengompilasi [`AntigravityOffice.exe`](apps/tray-win/AntigravityOffice.cs), membuat shortcut Start Menu **`Antigravity for Office`**, mengaktifkan *Auto-Start* senyap di System Tray, dan menjalankannya di latar belakang.
+[`install-antigravity-office.bat`](install-antigravity-office.bat) checks Node.js and `agy`, installs dependencies, builds all packages, trusts a local HTTPS certificate in `CurrentUser\Root`, registers the add-in manifest under `HKCU:\Software\Microsoft\Office\16.0\WEF\Developer`, compiles [`AntigravityOffice.exe`](apps/tray-win/AntigravityOffice.cs), creates the Start Menu shortcut, enables background auto-start, and starts the app.
 
-## Cara Menggunakan
+## Getting Started
 
-1. **Jalankan Layanan**: Pastikan ikon bintang Antigravity aktif di System Tray (atau buka **Antigravity for Office** dari Start Menu) dengan status **Siap digunakan di Office**.
-2. **Login Akun Google**: Jika belum masuk, klik **Login Akun Google** di Control Panel (atau lewat menu klik kanan ikon System Tray) dan selesaikan login di browser yang terbuka otomatis.
-3. **Buka di Microsoft Office**:
-   - Buka **Word**, **Excel**, atau **PowerPoint**.
-   - Klik tombol **Antigravity** di tab **Home** Ribbon *(atau buka **Insert > My Add-ins > Developer Add-ins > Antigravity AI for Office**)*.
-4. **Hubungkan Antar File (Cross-Office Hub)**:
-   - Buka dua atau lebih file Office beserta panel Antigravity-nya (mis. file Excel + file Word).
-   - Klik ikon tautan (**`Hub`**) di bar bawah chat untuk menyambungkan dokumen sumber/tujuan dan beri perintah lintas file secara langsung.
+1. **Start the Background App**: Make sure **Antigravity for Office** is running in your system tray (or launch it from the Start Menu) and shows **Active**.
+2. **Sign In with Google**: Click **Sign in to Google** inside the desktop app (or from the tray menu) and finish signing in via your browser.
+3. **Open in Microsoft Office**:
+   - Open **Word**, **Excel**, or **PowerPoint**.
+   - Click **Antigravity** on the **Home** Ribbon tab *(or via **Insert > My Add-ins > Developer Add-ins > Antigravity AI for Office**)*.
+4. **Switch Language Anytime (`EN` / `ID`)**: Use the **`EN | ID`** switcher in the bottom bar of the Office task pane, in the desktop app header, in the tray menu, or in the installer. English is the default.
+5. **Connect Multiple Office Files**:
+   - Open two or more Office files and launch Antigravity in each (for example, an Excel sheet and a Word report).
+   - Click the link icon at the bottom of the chat panel to connect them and ask Antigravity to work across both files.
 
-## Pengembangan & Pengujian
+## Development & Testing
 
 ```powershell
-# Pasang dependensi monorepo
+# Install workspace dependencies
 npm install
 
-# Bangun shared, bridge, dan addin UI
+# Build shared package, local bridge, and add-in UI
 npm run build
 
-# Pemeriksaan tipe TypeScript seluruh workspace
+# Run TypeScript typechecks
 npm run typecheck
 
-# Jalankan seluruh unit & integration test (Vitest)
+# Run unit and integration tests (Vitest)
 npm run test
 
-# Kompilasi ulang GUI Control Panel & System Tray Windows (.NET Framework csc.exe)
+# Recompile the Windows Desktop App (.NET Framework csc.exe)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\apps\tray-win\build-tray.ps1
 
-# Bangun single-file Windows Installer (Output/AntigravityOfficeSetup-1.0.0.exe)
+# Build standalone single-file Windows Installer (Output/AntigravityOfficeSetup-1.0.0.exe)
 npm run build:installer
 ```
 
-## Struktur Proyek
+## Project Structure
 
-| Path | Deskripsi |
+| Path | Description |
 | :--- | :--- |
-| [`packages/shared`](packages/shared) | Tipe protokol WebSocket/REST, skema aksi Office & Cross-Office Hub, serta sanitasi XML anti-*prompt-injection*. |
-| [`apps/bridge`](apps/bridge) | Server HTTPS/WSS lokal (`127.0.0.1:3791` & `::1`), klien JSON-RPC `agy acp`, `OfficeHub`, `SnapshotStore`, dan halaman `/auth-success`. |
-| [`apps/addin`](apps/addin) | Antarmuka Task Pane Office (React 19 + Vite), manifest Multi-Host (`manifest.xml`), aset ikon, serta adapter `Excel.run`, `Word.run`, dan `PowerPoint.run`. |
-| [`apps/tray-win`](apps/tray-win) | Aplikasi GUI & System Tray native Windows (`AntigravityOffice.cs`), installer GUI (`AntigravityOfficeInstaller.cs`, `build-installer.ps1`), builder `build-tray.ps1`, dan setup `setup-windows.ps1`. |
-| [`PRD.md`](PRD.md) | Dokumen spesifikasi produk & arsitektur lengkap. |
-| [`CHANGELOG.md`](CHANGELOG.md) | Catatan perubahan tiap rilis. |
+| [`packages/shared`](packages/shared) | Shared WebSocket/REST protocol types, Office & Cross-Office Hub action schemas, and XML context sanitization. |
+| [`apps/bridge`](apps/bridge) | Local HTTPS/WSS server (`127.0.0.1:3791` & `::1`), `agy acp` JSON-RPC client, `OfficeHub`, `SnapshotStore`, preferences endpoint, and `/auth-success` page. |
+| [`apps/addin`](apps/addin) | Office Task Pane UI (React 19 + Vite) with EN/ID i18n, Multi-Host manifest (`manifest.xml`), icons, and `Excel.run` / `Word.run` / `PowerPoint.run` adapters. |
+| [`apps/tray-win`](apps/tray-win) | Native Windows GUI & System Tray app (`AntigravityOffice.cs`), standalone GUI Installer/Uninstaller (`AntigravityOfficeInstaller.cs`, `build-installer.ps1`), builder `build-tray.ps1`, and Windows setup script `setup-windows.ps1`. |
+| [`README.id.md`](README.id.md) | Indonesian translation of this documentation. |
+| [`PRD.md`](PRD.md) | Full product requirements and architecture specification. |
+| [`CHANGELOG.md`](CHANGELOG.md) | Release changelog. |
 
-## Keamanan & Privasi
+## Security & Privacy
 
-- **100% Loopback Lokal**: Bridge hanya mendengarkan `127.0.0.1` dan `::1` dengan TLS lokal 2-tier, validasi `Origin` ketat, dan token *pairing* acak per instalasi.
-- **Tanpa API Key & Tanpa Scraping**: Seluruh pemanggilan AI berjalan melalui protokol resmi `agy acp` milik pengguna.
-- **Office-Only Sandbox**: Sesi agen berjalan dengan `--sandbox --include-default-customizations=false` sehingga tidak mengakses workspace kode lokal di luar instruksi Office, serta membungkus seluruh data dokumen dalam tag XML aman (`wrapUntrustedOfficeContext`).
+- **Loopback Only**: The local bridge only listens on `127.0.0.1` and `::1` with local TLS, strict `Origin` checks, and a per-install random pairing token.
+- **No API Keys or Cookie Scraping**: Uses your official `agy` authentication session directly.
+- **Office-Only Sandbox**: Agent sessions run with `--sandbox --include-default-customizations=false` so they stay focused on Office instructions and wrap document payloads in safe XML boundaries (`wrapUntrustedOfficeContext`).
 
-## Pemecahan Masalah
+## Troubleshooting
 
-| Gejala | Solusi |
+| Issue | Solution |
 | :--- | :--- |
-| Add-in gagal memuat (`ADD-IN ERROR`) | Pastikan **Antigravity for Office** aktif di System Tray (**Aktif**) dan port `3791` tidak diblokir. |
-| Sertifikat HTTPS ditolak WebView2 Office | Jalankan ulang `powershell -ExecutionPolicy Bypass -File .\apps\tray-win\setup-windows.ps1 -ForceCert -StartTray`. |
-| Ikon Ribbon Office masih menggunakan ikon lama | Tutup seluruh jendela Word/Excel/PowerPoint lalu buka kembali agar cache Ribbon dimuat ulang. |
-| Status akun belum login | Klik **Login Akun Google** di aplikasi Control Panel **Antigravity for Office** lalu selesaikan login di browser. |
+| Add-in fails to load (`ADD-IN ERROR`) | Make sure **Antigravity for Office** shows **Active** in the system tray and port `3791` is not blocked. |
+| Local HTTPS certificate rejected by Office | Run `powershell -ExecutionPolicy Bypass -File .\apps\tray-win\setup-windows.ps1 -ForceCert -StartTray`. |
+| Ribbon still shows an old icon | Close all Word, Excel, and PowerPoint windows and reopen Office to refresh the Ribbon cache. |
+| Account shows signed out | Click **Sign in to Google** in the **Antigravity for Office** desktop app and complete browser sign-in. |
 
-## Lisensi
+## License
 
-Proyek ini dirilis di bawah lisensi [MIT](LICENSE).
+Released under the [MIT](LICENSE) license.

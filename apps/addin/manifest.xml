@@ -8,9 +8,11 @@
   <Id>e6a3c742-9c8b-4a3e-942c-6f357e1b1001</Id>
   <Version>1.1.0.0</Version>
   <ProviderName>Antigravity Office</ProviderName>
-  <DefaultLocale>id-ID</DefaultLocale>
+  <DefaultLocale>en-US</DefaultLocale>
   <DisplayName DefaultValue="Antigravity AI for Office"/>
-  <Description DefaultValue="Jalankan agen Google Antigravity di Word, Excel, dan PowerPoint menggunakan sesi langganan Google resmi tanpa API Key."/>
+  <Description DefaultValue="Run Google Antigravity in Word, Excel, and PowerPoint using your official Google subscription without an API key.">
+    <Override Locale="id-ID" Value="Jalankan agen Google Antigravity di Word, Excel, dan PowerPoint menggunakan langganan Google resmi tanpa API Key."/>
+  </Description>
   <IconUrl DefaultValue="https://localhost:3000/assets/antigravity-icon-32.png"/>
   <HighResolutionIconUrl DefaultValue="https://localhost:3000/assets/antigravity-icon-80.png"/>
   <SupportUrl DefaultValue="https://antigravity.google/support"/>
@@ -141,7 +143,9 @@
         <bt:String id="AgyButton.Label" DefaultValue="Antigravity"/>
       </bt:ShortStrings>
       <bt:LongStrings>
-        <bt:String id="AgyButton.Tooltip" DefaultValue="Buka agen Google Antigravity dengan sesi langganan Google resmi."/>
+        <bt:String id="AgyButton.Tooltip" DefaultValue="Open Google Antigravity with your official Google subscription.">
+          <bt:Override Locale="id-ID" Value="Buka asisten AI Antigravity dengan langganan Google resmi Anda."/>
+        </bt:String>
       </bt:LongStrings>
     </Resources>
   </VersionOverrides>

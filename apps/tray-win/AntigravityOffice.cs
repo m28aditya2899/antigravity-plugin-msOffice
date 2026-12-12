@@ -8,12 +8,186 @@ using System.Management;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
 namespace AntigravityOfficeApp
 {
+    internal static class UserPreferences
+    {
+        public static string GetSettingsPath()
+        {
+            string dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "AntigravityOffice");
+            return Path.Combine(dir, "settings.json");
+        }
+
+        public static string LoadLanguage()
+        {
+            try
+            {
+                string path = GetSettingsPath();
+                if (!File.Exists(path))
+                {
+                    return "en";
+                }
+                string raw = File.ReadAllText(path, Encoding.UTF8);
+                Match m = Regex.Match(raw, "\"language\"\\s*:\\s*\"([^\"]+)\"", RegexOptions.IgnoreCase);
+                if (m.Success && string.Equals(m.Groups[1].Value.Trim(), "id", StringComparison.OrdinalIgnoreCase))
+                {
+                    return "id";
+                }
+            }
+            catch
+            {
+            }
+            return "en";
+        }
+
+        public static void SaveLanguage(string lang)
+        {
+            string normalized = string.Equals(lang, "id", StringComparison.OrdinalIgnoreCase) ? "id" : "en";
+            try
+            {
+                string path = GetSettingsPath();
+                string dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+                string content = "{\r\n  \"language\": \"" + normalized + "\"\r\n}\r\n";
+                File.WriteAllText(path, content, new UTF8Encoding(false));
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    internal sealed class LanguageToggle : Control
+    {
+        private string currentLanguage = "en";
+        private int hoverIndex = -1;
+
+        public event EventHandler LanguageChanged;
+
+        public LanguageToggle()
+        {
+            SetStyle(
+                ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.UserPaint |
+                ControlStyles.OptimizedDoubleBuffer |
+                ControlStyles.ResizeRedraw |
+                ControlStyles.SupportsTransparentBackColor,
+                true);
+            BackColor = Color.Transparent;
+            Cursor = Cursors.Hand;
+        }
+
+        public string CurrentLanguage
+        {
+            get { return currentLanguage; }
+            set
+            {
+                string next = string.Equals(value, "id", StringComparison.OrdinalIgnoreCase) ? "id" : "en";
+                if (currentLanguage != next)
+                {
+                    currentLanguage = next;
+                    Invalidate();
+                }
+            }
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            int nextHover = e.X < (Width / 2) ? 0 : 1;
+            if (nextHover != hoverIndex)
+            {
+                hoverIndex = nextHover;
+                Invalidate();
+            }
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            hoverIndex = -1;
+            Invalidate();
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                string target = e.X < (Width / 2) ? "en" : "id";
+                if (currentLanguage != target)
+                {
+                    currentLanguage = target;
+                    Invalidate();
+                    if (LanguageChanged != null)
+                    {
+                        LanguageChanged(this, EventArgs.Empty);
+                    }
+                }
+            }
+            base.OnMouseClick(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            RectangleF outer = new RectangleF(0.5F, 0.5F, Width - 1.5F, Height - 1.5F);
+            using (GraphicsPath outerPath = GdiHelpers.CreateRoundedRectPath(outer, outer.Height / 2.0F))
+            using (SolidBrush bg = new SolidBrush(Color.FromArgb(19, 26, 44)))
+            using (Pen border = new Pen(Color.FromArgb(35, 47, 77), 1F))
+            {
+                e.Graphics.FillPath(bg, outerPath);
+                e.Graphics.DrawPath(border, outerPath);
+            }
+
+            float halfW = (Width - 6F) / 2.0F;
+            string[] labels = new string[] { "EN", "ID" };
+            for (int i = 0; i < 2; i++)
+            {
+                bool active = (i == 0 && currentLanguage == "en") || (i == 1 && currentLanguage == "id");
+                RectangleF pill = new RectangleF(3F + (i * halfW), 3F, halfW, Height - 6F);
+                if (active)
+                {
+                    using (GraphicsPath pillPath = GdiHelpers.CreateRoundedRectPath(pill, pill.Height / 2.0F))
+                    using (SolidBrush pillBrush = new SolidBrush(Color.FromArgb(76, 91, 230)))
+                    {
+                        e.Graphics.FillPath(pillBrush, pillPath);
+                    }
+                }
+                else if (hoverIndex == i)
+                {
+                    using (GraphicsPath pillPath = GdiHelpers.CreateRoundedRectPath(pill, pill.Height / 2.0F))
+                    using (SolidBrush hoverBrush = new SolidBrush(Color.FromArgb(32, 43, 70)))
+                    {
+                        e.Graphics.FillPath(hoverBrush, pillPath);
+                    }
+                }
+
+                Rectangle textRect = new Rectangle((int)Math.Round(pill.X), 0, (int)Math.Round(pill.Width), Height);
+                Color fg = active ? Color.White : Color.FromArgb(148, 163, 184);
+                using (Font f = new Font("Segoe UI Semibold", 8F, active ? FontStyle.Bold : FontStyle.Regular))
+                {
+                    TextRenderer.DrawText(
+                        e.Graphics,
+                        labels[i],
+                        f,
+                        textRect,
+                        fg,
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+                }
+            }
+        }
+    }
+
     internal static class GdiHelpers
     {
         public static GraphicsPath CreateRoundedRectPath(RectangleF rect, float radius)
@@ -617,6 +791,7 @@ namespace AntigravityOfficeApp
         private readonly string agyExePath;
         private readonly int port;
         private readonly float dpiScale;
+        private readonly string currentLang;
         private readonly Action onAccountChanged;
 
         private Label headlineLabel;
@@ -643,6 +818,7 @@ namespace AntigravityOfficeApp
             int port,
             Icon appIcon,
             float dpiScale,
+            string currentLang,
             bool initialSignedIn,
             string initialEmail,
             Action onAccountChanged)
@@ -650,13 +826,14 @@ namespace AntigravityOfficeApp
             this.agyExePath = agyExePath;
             this.port = port;
             this.dpiScale = dpiScale;
+            this.currentLang = string.Equals(currentLang, "id", StringComparison.OrdinalIgnoreCase) ? "id" : "en";
             this.signedIn = initialSignedIn;
             this.currentEmail = initialEmail;
             this.onAccountChanged = onAccountChanged;
 
             DoubleBuffered = true;
             AutoScaleMode = AutoScaleMode.None;
-            Text = "Akun Google";
+            Text = T("Google Account", "Akun Google");
             Icon = appIcon;
             BackColor = Color.FromArgb(11, 16, 26);
             ForeColor = Color.FromArgb(241, 245, 249);
@@ -683,6 +860,11 @@ namespace AntigravityOfficeApp
             return (int)Math.Round(px * dpiScale);
         }
 
+        private string T(string en, string id)
+        {
+            return currentLang == "id" ? id : en;
+        }
+
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
@@ -701,7 +883,7 @@ namespace AntigravityOfficeApp
             int contentW = S(364);
 
             Label title = new Label();
-            title.Text = "Akun Google";
+            title.Text = T("Google Account", "Akun Google");
             title.Font = new Font("Segoe UI Semibold", 12.5F, FontStyle.Bold);
             title.ForeColor = textPrimary;
             title.BackColor = Color.Transparent;
@@ -710,7 +892,9 @@ namespace AntigravityOfficeApp
             Controls.Add(title);
 
             Label subtitle = new Label();
-            subtitle.Text = "Kelola akun Google untuk layanan AI di Microsoft Office";
+            subtitle.Text = T(
+                "Manage the Google account used for AI in Microsoft Office",
+                "Kelola akun Google untuk layanan AI di Microsoft Office");
             subtitle.Font = new Font("Segoe UI", 8.75F, FontStyle.Regular);
             subtitle.ForeColor = textSecondary;
             subtitle.BackColor = Color.Transparent;
@@ -782,7 +966,7 @@ namespace AntigravityOfficeApp
             sendCodeBtn.Size = new Size(S(92), S(32));
             sendCodeBtn.CornerRadius = S(8);
             sendCodeBtn.Font = new Font("Segoe UI Semibold", 8.5F, FontStyle.Bold);
-            sendCodeBtn.Text = "Kirim Kode";
+            sendCodeBtn.Text = T("Submit Code", "Kirim Kode");
             sendCodeBtn.UseGradient = true;
             sendCodeBtn.Click += OnSendCodeClick;
             codeCard.Controls.Add(sendCodeBtn);
@@ -819,7 +1003,7 @@ namespace AntigravityOfficeApp
             closeBtn.PressColor = Color.FromArgb(20, 27, 44);
             closeBtn.BorderColor = Color.FromArgb(45, 59, 92);
             closeBtn.TextColor = textPrimary;
-            closeBtn.Text = "Tutup";
+            closeBtn.Text = T("Close", "Tutup");
             closeBtn.Click += OnCloseBtnClick;
             Controls.Add(closeBtn);
         }
@@ -890,20 +1074,20 @@ namespace AntigravityOfficeApp
             inLoginFlow = false;
             loginSuccess = false;
             busy = false;
-            headlineLabel.Text = "Akun Google Terhubung";
+            headlineLabel.Text = T("Google Account Connected", "Akun Google Terhubung");
             subLabel.Text = !string.IsNullOrEmpty(currentEmail)
                 ? currentEmail
-                : "Sesi langganan Google resmi aktif";
+                : T("Active Google subscription session", "Akun Google aktif");
             statusRow.SetStatus(
-                "Siap digunakan di Word, Excel & PowerPoint",
+                T("Ready in Word, Excel & PowerPoint", "Siap digunakan di Word, Excel & PowerPoint"),
                 Color.FromArgb(34, 197, 94),
                 Color.FromArgb(148, 163, 184));
-            primaryBtn.Text = "Ganti Akun";
+            primaryBtn.Text = T("Switch Account", "Ganti Akun");
             primaryBtn.UseGradient = true;
             primaryBtn.Enabled = true;
-            secondaryBtn.Text = "Keluar Akun";
+            secondaryBtn.Text = T("Sign Out", "Keluar Akun");
             secondaryBtn.Enabled = true;
-            closeBtn.Text = "Tutup";
+            closeBtn.Text = T("Close", "Tutup");
             closeBtn.Enabled = true;
             LayoutButtonsForMode(true, false);
         }
@@ -913,16 +1097,18 @@ namespace AntigravityOfficeApp
             inLoginFlow = false;
             loginSuccess = false;
             busy = false;
-            headlineLabel.Text = "Belum Login Akun Google";
-            subLabel.Text = "Masuk menggunakan akun Google untuk memakai asisten AI";
+            headlineLabel.Text = T("Not Signed In", "Belum Masuk Akun Google");
+            subLabel.Text = T(
+                "Sign in with Google to use the AI assistant",
+                "Masuk menggunakan akun Google untuk memakai asisten AI");
             statusRow.SetStatus(
-                "Akun Google saat ini dalam keadaan keluar",
+                T("Currently signed out", "Akun Google saat ini sedang keluar"),
                 Color.FromArgb(245, 158, 11),
                 Color.FromArgb(148, 163, 184));
-            primaryBtn.Text = "Login Sekarang";
+            primaryBtn.Text = T("Sign In Now", "Masuk Sekarang");
             primaryBtn.UseGradient = true;
             primaryBtn.Enabled = true;
-            closeBtn.Text = "Tutup";
+            closeBtn.Text = T("Close", "Tutup");
             closeBtn.Enabled = true;
             LayoutButtonsForMode(false, false);
         }
@@ -935,16 +1121,18 @@ namespace AntigravityOfficeApp
             loginSuccess = false;
             busy = true;
 
-            headlineLabel.Text = "Menunggu login di browser...";
-            subLabel.Text = "Selesaikan masuk akun Google di browser yang terbuka otomatis.";
+            headlineLabel.Text = T("Waiting for browser sign-in...", "Menunggu login di browser...");
+            subLabel.Text = T(
+                "Finish signing in with Google in the browser tab that opened.",
+                "Selesaikan masuk akun Google di jendela browser yang terbuka.");
             statusRow.SetStatus(
-                "Menghubungkan ke akun Google (tanpa jendela CMD)...",
+                T("Connecting to Google sign-in...", "Menyiapkan proses masuk akun Google..."),
                 Color.FromArgb(245, 158, 11),
                 Color.FromArgb(148, 163, 184));
-            primaryBtn.Text = "Buka Ulang Browser";
+            primaryBtn.Text = T("Reopen Browser", "Buka Ulang Browser");
             primaryBtn.UseGradient = true;
             primaryBtn.Enabled = true;
-            closeBtn.Text = "Batal";
+            closeBtn.Text = T("Cancel", "Batal");
             closeBtn.Enabled = true;
             LayoutButtonsForMode(false, false);
 
@@ -1007,14 +1195,14 @@ namespace AntigravityOfficeApp
                             {
                                 inLoginFlow = false;
                                 busy = false;
-                                headlineLabel.Text = "Gagal Memulai Login";
+                                headlineLabel.Text = T("Unable to Start Sign-In", "Gagal Memulai Login");
                                 subLabel.Text = ex.Message;
                                 statusRow.SetStatus(
-                                    "Pastikan aplikasi Google Antigravity terpasang",
+                                    T("Make sure Google Antigravity is installed", "Pastikan aplikasi Google Antigravity sudah terpasang"),
                                     Color.FromArgb(239, 68, 68),
                                     Color.FromArgb(148, 163, 184));
-                                primaryBtn.Text = "Coba Lagi";
-                                closeBtn.Text = "Tutup";
+                                primaryBtn.Text = T("Try Again", "Coba Lagi");
+                                closeBtn.Text = T("Close", "Tutup");
                                 LayoutButtonsForMode(false, false);
                             }));
                         }
@@ -1059,7 +1247,9 @@ namespace AntigravityOfficeApp
                             }
                             if (asksCode)
                             {
-                                subLabel.Text = "Tempel kode otorisasi dari browser jika diminta:";
+                                subLabel.Text = T(
+                                    "Paste the sign-in code from your browser if prompted:",
+                                    "Tempel kode masuk dari browser jika diminta:");
                             }
                             LayoutButtonsForMode(false, codeCard.Visible || asksCode);
                         }));
@@ -1146,15 +1336,15 @@ namespace AntigravityOfficeApp
                             signedIn = true;
                             currentEmail = email;
                             loginSuccess = true;
-                            headlineLabel.Text = "Berhasil Terhubung!";
+                            headlineLabel.Text = T("Signed In!", "Berhasil Terhubung!");
                             subLabel.Text = !string.IsNullOrEmpty(email)
                                 ? email
-                                : "Akun Google siap digunakan di Office.";
+                                : T("Your Google account is ready in Office.", "Akun Google siap digunakan di Office.");
                             statusRow.SetStatus(
-                                "Sesi Google aktif untuk Word, Excel & PowerPoint",
+                                T("Active for Word, Excel & PowerPoint", "Aktif untuk Word, Excel & PowerPoint"),
                                 Color.FromArgb(34, 197, 94),
                                 Color.FromArgb(148, 163, 184));
-                            primaryBtn.Text = "Selesai";
+                            primaryBtn.Text = T("Done", "Selesai");
                             primaryBtn.UseGradient = true;
                             LayoutButtonsForMode(false, false);
                             if (onAccountChanged != null)
@@ -1163,10 +1353,10 @@ namespace AntigravityOfficeApp
                             }
                             try
                             {
-                                string successUrl = "https://localhost:" + port + "/auth-success";
+                                string successUrl = "https://localhost:" + port + "/auth-success?lang=" + currentLang;
                                 if (!string.IsNullOrEmpty(email))
                                 {
-                                    successUrl += "?email=" + Uri.EscapeDataString(email);
+                                    successUrl += "&email=" + Uri.EscapeDataString(email);
                                 }
                                 Process.Start(successUrl);
                             }
@@ -1177,15 +1367,17 @@ namespace AntigravityOfficeApp
                         }
                         else
                         {
-                            headlineLabel.Text = "Login Belum Selesai";
-                            subLabel.Text = "Proses login dibatalkan atau terputus.";
+                            headlineLabel.Text = T("Sign-In Not Completed", "Login Belum Selesai");
+                            subLabel.Text = T(
+                                "Sign-in was canceled or interrupted.",
+                                "Proses masuk dibatalkan atau terputus.");
                             statusRow.SetStatus(
-                                "Klik Coba Lagi untuk membuka browser",
+                                T("Click Try Again to open the browser", "Klik Coba Lagi untuk membuka browser"),
                                 Color.FromArgb(245, 158, 11),
                                 Color.FromArgb(148, 163, 184));
-                            primaryBtn.Text = "Coba Lagi";
+                            primaryBtn.Text = T("Try Again", "Coba Lagi");
                             primaryBtn.UseGradient = true;
-                            closeBtn.Text = "Tutup";
+                            closeBtn.Text = T("Close", "Tutup");
                             LayoutButtonsForMode(false, false);
                             BringDialogToForeground();
                         }
@@ -1203,10 +1395,10 @@ namespace AntigravityOfficeApp
             primaryBtn.Enabled = false;
             secondaryBtn.Enabled = false;
             closeBtn.Enabled = false;
-            headlineLabel.Text = "Mengeluarkan akun...";
-            subLabel.Text = "Mohon tunggu sebentar...";
+            headlineLabel.Text = T("Signing out...", "Mengeluarkan akun...");
+            subLabel.Text = T("Please wait...", "Mohon tunggu sebentar...");
             statusRow.SetStatus(
-                "Membersihkan sesi akun Google saat ini...",
+                T("Clearing active Google account session...", "Membersihkan sesi akun Google saat ini..."),
                 Color.FromArgb(245, 158, 11),
                 Color.FromArgb(148, 163, 184));
 
@@ -1278,7 +1470,7 @@ namespace AntigravityOfficeApp
                 loginProc.StandardInput.Flush();
                 sendCodeBtn.Enabled = false;
                 statusRow.SetStatus(
-                    "Memverifikasi kode otorisasi...",
+                    T("Verifying code...", "Memeriksa kode..."),
                     Color.FromArgb(245, 158, 11),
                     Color.FromArgb(148, 163, 184));
             }
@@ -1380,6 +1572,16 @@ namespace AntigravityOfficeApp
         private const string RunRegPath = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
         private const string RunRegName = "AntigravityOffice";
 
+        private enum HealthErrorKind
+        {
+            None,
+            MissingFiles,
+            StartFailed,
+            CrashLoop,
+            Unhealthy,
+            NotRunning
+        }
+
         private readonly string rootDir;
         private readonly int port;
         private readonly string bridgeEntry;
@@ -1389,6 +1591,7 @@ namespace AntigravityOfficeApp
         private readonly object logLock = new object();
         private readonly EventWaitHandle showGuiEvent;
         private float dpiScale = 1.0F;
+        private string currentLang = "en";
 
         private NotifyIcon notifyIcon;
         private ContextMenuStrip trayMenu;
@@ -1398,8 +1601,16 @@ namespace AntigravityOfficeApp
         private ToolStripMenuItem trayRestartItem;
         private ToolStripMenuItem trayLoginItem;
         private ToolStripMenuItem trayAutoStartItem;
+        private ToolStripMenuItem trayLangMenuItem;
+        private ToolStripMenuItem trayLangEnItem;
+        private ToolStripMenuItem trayLangIdItem;
         private ToolStripMenuItem trayExitItem;
 
+        private LanguageToggle langToggle;
+        private Label headerSubLabel;
+        private Label autoStartTitleLabel;
+        private Label autoStartSubLabel;
+        private Label footerHintLabel;
         private Label statusHeadlineLabel;
         private Label statusDescLabel;
         private InlineStatusRow googleStatusRow;
@@ -1422,7 +1633,8 @@ namespace AntigravityOfficeApp
         private bool lastAgyReady = true;
         private bool googleSignedIn;
         private string googleAccountEmail;
-        private string lastHealthError;
+        private HealthErrorKind lastHealthErrorKind = HealthErrorKind.None;
+        private string lastHealthErrorDetail;
         private int crashCount;
         private DateTime crashWindowStart = DateTime.UtcNow;
         private Icon appIcon;
@@ -1524,12 +1736,15 @@ namespace AntigravityOfficeApp
                 dpiScale = Math.Max(1.0F, g.DpiX / 96.0F);
             }
 
+            this.currentLang = UserPreferences.LoadLanguage();
+
             DoubleBuffered = true;
             AutoScaleMode = AutoScaleMode.None;
 
             LoadIcons();
             InitializeUi();
             InitializeTray();
+            ApplyLanguage();
             if (!IsHandleCreated)
             {
                 CreateHandle();
@@ -1547,7 +1762,7 @@ namespace AntigravityOfficeApp
             if (!File.Exists(this.bridgeEntry))
             {
                 lastKnownActive = false;
-                lastHealthError = "Komponen layanan belum tersedia. Jalankan installer ulang.";
+                lastHealthErrorKind = HealthErrorKind.MissingFiles;
                 UpdateUiState();
             }
             else
@@ -1555,6 +1770,42 @@ namespace AntigravityOfficeApp
                 StartEngine();
                 TriggerHealthCheck();
             }
+        }
+
+        private string T(string en, string id)
+        {
+            return currentLang == "id" ? id : en;
+        }
+
+        private string FormatHealthError()
+        {
+            if (lastHealthErrorKind == HealthErrorKind.MissingFiles)
+            {
+                return T(
+                    "Service files are missing. Please run the installer again.",
+                    "Komponen layanan belum tersedia. Jalankan installer ulang.");
+            }
+            if (lastHealthErrorKind == HealthErrorKind.StartFailed)
+            {
+                return T("Could not start service: ", "Gagal menyalakan layanan: ") + (lastHealthErrorDetail ?? "");
+            }
+            if (lastHealthErrorKind == HealthErrorKind.CrashLoop)
+            {
+                return T(
+                    "Service stopped unexpectedly. Click Restart to try again.",
+                    "Layanan terhenti berulang kali. Coba klik Muat Ulang.");
+            }
+            if (lastHealthErrorKind == HealthErrorKind.Unhealthy)
+            {
+                return T(
+                    "Service is not responding normally.",
+                    "Layanan belum merespons dengan normal.");
+            }
+            if (lastHealthErrorKind == HealthErrorKind.NotRunning)
+            {
+                return T("Service is not running.", "Layanan sedang tidak berjalan.");
+            }
+            return null;
         }
 
         private int S(int px)
@@ -1724,14 +1975,27 @@ namespace AntigravityOfficeApp
             headerTitle.Location = new Point(pad + S(56), S(16));
             Controls.Add(headerTitle);
 
-            Label headerSub = new Label();
-            headerSub.Text = "Asisten AI untuk Word, Excel & PowerPoint";
-            headerSub.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-            headerSub.ForeColor = textSecondary;
-            headerSub.BackColor = Color.Transparent;
-            headerSub.AutoSize = true;
-            headerSub.Location = new Point(pad + S(57), S(41));
-            Controls.Add(headerSub);
+            headerSubLabel = new Label();
+            headerSubLabel.Text = T(
+                "AI Assistant for Word, Excel & PowerPoint",
+                "Asisten AI untuk Word, Excel & PowerPoint");
+            headerSubLabel.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
+            headerSubLabel.ForeColor = textSecondary;
+            headerSubLabel.BackColor = Color.Transparent;
+            headerSubLabel.AutoSize = false;
+            headerSubLabel.Location = new Point(pad + S(57), S(41));
+            headerSubLabel.Size = new Size(contentW - S(130), S(18));
+            Controls.Add(headerSubLabel);
+
+            langToggle = new LanguageToggle();
+            langToggle.Location = new Point(pad + contentW - S(66), S(19));
+            langToggle.Size = new Size(S(66), S(26));
+            langToggle.CurrentLanguage = currentLang;
+            langToggle.LanguageChanged += delegate
+            {
+                SetLanguage(langToggle.CurrentLanguage);
+            };
+            Controls.Add(langToggle);
 
             RoundedCard statusCard = new RoundedCard();
             statusCard.Location = new Point(pad, S(78));
@@ -1742,7 +2006,7 @@ namespace AntigravityOfficeApp
             Controls.Add(statusCard);
 
             statusHeadlineLabel = new Label();
-            statusHeadlineLabel.Text = "Sedang menyalakan layanan...";
+            statusHeadlineLabel.Text = T("Starting service...", "Sedang menyalakan layanan...");
             statusHeadlineLabel.Font = new Font("Segoe UI Semibold", 11F, FontStyle.Bold);
             statusHeadlineLabel.ForeColor = textPrimary;
             statusHeadlineLabel.BackColor = Color.Transparent;
@@ -1760,7 +2024,7 @@ namespace AntigravityOfficeApp
             statusCard.Controls.Add(statusPill);
 
             statusDescLabel = new Label();
-            statusDescLabel.Text = "Mohon tunggu sebentar...";
+            statusDescLabel.Text = T("Please wait...", "Mohon tunggu sebentar...");
             statusDescLabel.Font = new Font("Segoe UI", 8.75F, FontStyle.Regular);
             statusDescLabel.ForeColor = textSecondary;
             statusDescLabel.BackColor = Color.Transparent;
@@ -1781,7 +2045,10 @@ namespace AntigravityOfficeApp
             googleStatusRow.DotSize = S(8);
             googleStatusRow.DotGap = S(8);
             googleStatusRow.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
-            googleStatusRow.SetStatus("Memeriksa status akun Google...", Color.FromArgb(245, 158, 11), textSecondary);
+            googleStatusRow.SetStatus(
+                T("Checking Google account...", "Memeriksa status akun Google..."),
+                Color.FromArgb(245, 158, 11),
+                textSecondary);
             statusCard.Controls.Add(googleStatusRow);
 
             toggleServiceBtn = new RoundedButton();
@@ -1789,7 +2056,7 @@ namespace AntigravityOfficeApp
             toggleServiceBtn.Size = new Size(S(254), S(42));
             toggleServiceBtn.CornerRadius = S(10);
             toggleServiceBtn.Font = new Font("Segoe UI Semibold", 9.75F, FontStyle.Bold);
-            toggleServiceBtn.Text = "Aktifkan Layanan";
+            toggleServiceBtn.Text = T("Start Service", "Aktifkan Layanan");
             toggleServiceBtn.UseGradient = true;
             toggleServiceBtn.Click += OnToggleEngineClick;
             Controls.Add(toggleServiceBtn);
@@ -1804,7 +2071,7 @@ namespace AntigravityOfficeApp
             reloadBtn.PressColor = Color.FromArgb(20, 27, 44);
             reloadBtn.BorderColor = Color.FromArgb(45, 59, 92);
             reloadBtn.TextColor = textPrimary;
-            reloadBtn.Text = "Muat Ulang";
+            reloadBtn.Text = T("Restart", "Muat Ulang");
             reloadBtn.Click += OnRestartEngineClick;
             Controls.Add(reloadBtn);
 
@@ -1817,25 +2084,29 @@ namespace AntigravityOfficeApp
             settingsCard.Cursor = Cursors.Hand;
             Controls.Add(settingsCard);
 
-            Label autoStartTitle = new Label();
-            autoStartTitle.Text = "Aktif otomatis saat komputer nyala";
-            autoStartTitle.Font = new Font("Segoe UI Semibold", 9.25F, FontStyle.Bold);
-            autoStartTitle.ForeColor = textPrimary;
-            autoStartTitle.BackColor = Color.Transparent;
-            autoStartTitle.Location = new Point(S(16), S(11));
-            autoStartTitle.Size = new Size(S(300), S(20));
-            autoStartTitle.Cursor = Cursors.Hand;
-            settingsCard.Controls.Add(autoStartTitle);
+            autoStartTitleLabel = new Label();
+            autoStartTitleLabel.Text = T(
+                "Start automatically with Windows",
+                "Aktif otomatis saat komputer menyala");
+            autoStartTitleLabel.Font = new Font("Segoe UI Semibold", 9.25F, FontStyle.Bold);
+            autoStartTitleLabel.ForeColor = textPrimary;
+            autoStartTitleLabel.BackColor = Color.Transparent;
+            autoStartTitleLabel.Location = new Point(S(16), S(11));
+            autoStartTitleLabel.Size = new Size(S(304), S(20));
+            autoStartTitleLabel.Cursor = Cursors.Hand;
+            settingsCard.Controls.Add(autoStartTitleLabel);
 
-            Label autoStartSub = new Label();
-            autoStartSub.Text = "Berjalan tenang di latar belakang tanpa jendela";
-            autoStartSub.Font = new Font("Segoe UI", 8.25F, FontStyle.Regular);
-            autoStartSub.ForeColor = textMuted;
-            autoStartSub.BackColor = Color.Transparent;
-            autoStartSub.Location = new Point(S(16), S(33));
-            autoStartSub.Size = new Size(S(300), S(18));
-            autoStartSub.Cursor = Cursors.Hand;
-            settingsCard.Controls.Add(autoStartSub);
+            autoStartSubLabel = new Label();
+            autoStartSubLabel.Text = T(
+                "Runs quietly in the background without popup windows",
+                "Berjalan tenang di latar belakang tanpa jendela tambahan");
+            autoStartSubLabel.Font = new Font("Segoe UI", 8.25F, FontStyle.Regular);
+            autoStartSubLabel.ForeColor = textMuted;
+            autoStartSubLabel.BackColor = Color.Transparent;
+            autoStartSubLabel.Location = new Point(S(16), S(33));
+            autoStartSubLabel.Size = new Size(S(304), S(18));
+            autoStartSubLabel.Cursor = Cursors.Hand;
+            settingsCard.Controls.Add(autoStartSubLabel);
 
             autoStartSwitch = new ModernToggleSwitch();
             autoStartSwitch.Location = new Point(S(330), S(19));
@@ -1851,8 +2122,8 @@ namespace AntigravityOfficeApp
                 }
             };
             settingsCard.Click += toggleSettingRow;
-            autoStartTitle.Click += toggleSettingRow;
-            autoStartSub.Click += toggleSettingRow;
+            autoStartTitleLabel.Click += toggleSettingRow;
+            autoStartSubLabel.Click += toggleSettingRow;
 
             loginBtn = new RoundedButton();
             loginBtn.Location = new Point(pad, S(338));
@@ -1864,7 +2135,7 @@ namespace AntigravityOfficeApp
             loginBtn.PressColor = Color.FromArgb(18, 25, 42);
             loginBtn.BorderColor = borderDark;
             loginBtn.TextColor = textPrimary;
-            loginBtn.Text = "Login Akun Google";
+            loginBtn.Text = T("Sign in to Google", "Login Akun Google");
             loginBtn.Click += OnLoginClick;
             Controls.Add(loginBtn);
 
@@ -1874,16 +2145,18 @@ namespace AntigravityOfficeApp
             footerLine.BackColor = Color.FromArgb(26, 35, 56);
             Controls.Add(footerLine);
 
-            Label footerHint = new Label();
-            footerHint.Text = "Tetap aktif di latar belakang saat ditutup";
-            footerHint.Font = new Font("Segoe UI", 8.25F, FontStyle.Regular);
-            footerHint.ForeColor = textMuted;
-            footerHint.BackColor = Color.Transparent;
-            footerHint.AutoSize = false;
-            footerHint.TextAlign = ContentAlignment.MiddleLeft;
-            footerHint.Location = new Point(pad, S(396));
-            footerHint.Size = new Size(S(296), S(28));
-            Controls.Add(footerHint);
+            footerHintLabel = new Label();
+            footerHintLabel.Text = T(
+                "Stays active in the background when closed",
+                "Tetap aktif di latar belakang saat ditutup");
+            footerHintLabel.Font = new Font("Segoe UI", 8.25F, FontStyle.Regular);
+            footerHintLabel.ForeColor = textMuted;
+            footerHintLabel.BackColor = Color.Transparent;
+            footerHintLabel.AutoSize = false;
+            footerHintLabel.TextAlign = ContentAlignment.MiddleLeft;
+            footerHintLabel.Location = new Point(pad, S(396));
+            footerHintLabel.Size = new Size(S(296), S(28));
+            Controls.Add(footerHintLabel);
 
             exitBtn = new RoundedButton();
             exitBtn.Location = new Point(pad + contentW - S(86), S(396));
@@ -1895,7 +2168,7 @@ namespace AntigravityOfficeApp
             exitBtn.PressColor = Color.FromArgb(28, 15, 22);
             exitBtn.BorderColor = Color.FromArgb(92, 35, 48);
             exitBtn.TextColor = Color.FromArgb(253, 164, 175);
-            exitBtn.Text = "Keluar";
+            exitBtn.Text = T("Quit", "Keluar");
             exitBtn.Click += OnExitClick;
             Controls.Add(exitBtn);
         }
@@ -1907,39 +2180,48 @@ namespace AntigravityOfficeApp
             trayMenu.Font = new Font("Segoe UI", 9.25F, FontStyle.Regular);
             trayMenu.Padding = new Padding(4, 6, 4, 6);
 
-            trayStatusItem = new ToolStripMenuItem("Menyiapkan Antigravity...");
+            trayStatusItem = new ToolStripMenuItem(T("Starting Antigravity...", "Menyiapkan Antigravity..."));
             trayStatusItem.Enabled = false;
             trayMenu.Items.Add(trayStatusItem);
 
-            trayOpenItem = new ToolStripMenuItem("Buka Antigravity for Office");
+            trayOpenItem = new ToolStripMenuItem(T("Open Antigravity for Office", "Buka Antigravity for Office"));
             trayOpenItem.Font = new Font(trayOpenItem.Font, FontStyle.Bold);
             trayOpenItem.Click += delegate { ShowControlPanel(); };
             trayMenu.Items.Add(trayOpenItem);
 
             trayMenu.Items.Add(new ToolStripSeparator());
 
-            trayToggleEngineItem = new ToolStripMenuItem("Matikan Layanan");
+            trayToggleEngineItem = new ToolStripMenuItem(T("Stop Service", "Matikan Layanan"));
             trayToggleEngineItem.Click += OnToggleEngineClick;
             trayMenu.Items.Add(trayToggleEngineItem);
 
-            trayRestartItem = new ToolStripMenuItem("Muat Ulang Layanan");
+            trayRestartItem = new ToolStripMenuItem(T("Restart Service", "Muat Ulang Layanan"));
             trayRestartItem.Click += OnRestartEngineClick;
             trayMenu.Items.Add(trayRestartItem);
 
             trayMenu.Items.Add(new ToolStripSeparator());
 
-            trayLoginItem = new ToolStripMenuItem("Login Akun Google");
+            trayLoginItem = new ToolStripMenuItem(T("Sign in to Google", "Login Akun Google"));
             trayLoginItem.Click += OnLoginClick;
             trayMenu.Items.Add(trayLoginItem);
 
-            trayAutoStartItem = new ToolStripMenuItem("Aktif otomatis saat komputer nyala");
+            trayAutoStartItem = new ToolStripMenuItem(T("Start automatically with Windows", "Aktif otomatis saat komputer menyala"));
             trayAutoStartItem.CheckOnClick = false;
             trayAutoStartItem.Click += OnTrayAutoStartClick;
             trayMenu.Items.Add(trayAutoStartItem);
 
+            trayLangMenuItem = new ToolStripMenuItem(T("Language", "Bahasa"));
+            trayLangEnItem = new ToolStripMenuItem("English");
+            trayLangEnItem.Click += delegate { SetLanguage("en"); };
+            trayLangIdItem = new ToolStripMenuItem("Bahasa Indonesia");
+            trayLangIdItem.Click += delegate { SetLanguage("id"); };
+            trayLangMenuItem.DropDownItems.Add(trayLangEnItem);
+            trayLangMenuItem.DropDownItems.Add(trayLangIdItem);
+            trayMenu.Items.Add(trayLangMenuItem);
+
             trayMenu.Items.Add(new ToolStripSeparator());
 
-            trayExitItem = new ToolStripMenuItem("Keluar Sepenuhnya");
+            trayExitItem = new ToolStripMenuItem(T("Quit Completely", "Keluar Sepenuhnya"));
             trayExitItem.Click += OnExitClick;
             trayMenu.Items.Add(trayExitItem);
 
@@ -1984,11 +2266,97 @@ namespace AntigravityOfficeApp
             listener.Start();
         }
 
+        private void SetLanguage(string nextLang)
+        {
+            string normalized = string.Equals(nextLang, "id", StringComparison.OrdinalIgnoreCase) ? "id" : "en";
+            UserPreferences.SaveLanguage(normalized);
+            if (currentLang != normalized)
+            {
+                currentLang = normalized;
+                ApplyLanguage();
+            }
+        }
+
+        private void ApplyLanguage()
+        {
+            if (langToggle != null)
+            {
+                langToggle.CurrentLanguage = currentLang;
+            }
+            if (headerSubLabel != null)
+            {
+                headerSubLabel.Text = T(
+                    "AI Assistant for Word, Excel & PowerPoint",
+                    "Asisten AI untuk Word, Excel & PowerPoint");
+            }
+            if (autoStartTitleLabel != null)
+            {
+                autoStartTitleLabel.Text = T(
+                    "Start automatically with Windows",
+                    "Aktif otomatis saat komputer menyala");
+            }
+            if (autoStartSubLabel != null)
+            {
+                autoStartSubLabel.Text = T(
+                    "Runs quietly in the background without popup windows",
+                    "Berjalan tenang di latar belakang tanpa jendela tambahan");
+            }
+            if (footerHintLabel != null)
+            {
+                footerHintLabel.Text = T(
+                    "Stays active in the background when closed",
+                    "Tetap aktif di latar belakang saat ditutup");
+            }
+            if (reloadBtn != null)
+            {
+                reloadBtn.Text = T("Restart", "Muat Ulang");
+            }
+            if (exitBtn != null)
+            {
+                exitBtn.Text = T("Quit", "Keluar");
+            }
+            if (trayOpenItem != null)
+            {
+                trayOpenItem.Text = T("Open Antigravity for Office", "Buka Antigravity for Office");
+            }
+            if (trayRestartItem != null)
+            {
+                trayRestartItem.Text = T("Restart Service", "Muat Ulang Layanan");
+            }
+            if (trayAutoStartItem != null)
+            {
+                trayAutoStartItem.Text = T("Start automatically with Windows", "Aktif otomatis saat komputer menyala");
+            }
+            if (trayLangMenuItem != null)
+            {
+                trayLangMenuItem.Text = T("Language", "Bahasa");
+            }
+            if (trayLangEnItem != null)
+            {
+                trayLangEnItem.Checked = currentLang == "en";
+            }
+            if (trayLangIdItem != null)
+            {
+                trayLangIdItem.Checked = currentLang == "id";
+            }
+            if (trayExitItem != null)
+            {
+                trayExitItem.Text = T("Quit Completely", "Keluar Sepenuhnya");
+            }
+            UpdateUiState();
+        }
+
         public void ShowControlPanel()
         {
             if (IsDisposed)
             {
                 return;
+            }
+            string diskLang = UserPreferences.LoadLanguage();
+            if (diskLang != currentLang)
+            {
+                currentLang = diskLang;
+                ApplyLanguage();
             }
             if (!Visible)
             {
@@ -2015,7 +2383,9 @@ namespace AntigravityOfficeApp
                     notifyIcon.ShowBalloonTip(
                         2500,
                         "Antigravity for Office",
-                        "Antigravity tetap aktif di ikon pojok kanan bawah agar siap dipakai di Office.",
+                        T(
+                            "Antigravity keeps running in the taskbar corner so it stays ready for Office.",
+                            "Antigravity tetap aktif di pojok kanan bawah agar siap dipakai di Office."),
                         ToolTipIcon.Info);
                 }
                 return;
@@ -2128,11 +2498,12 @@ namespace AntigravityOfficeApp
         private void StartEngine()
         {
             userStopped = false;
-            lastHealthError = null;
+            lastHealthErrorKind = HealthErrorKind.None;
+            lastHealthErrorDetail = null;
             if (!File.Exists(bridgeEntry))
             {
                 lastKnownActive = false;
-                lastHealthError = "Komponen layanan tidak ditemukan. Jalankan installer ulang.";
+                lastHealthErrorKind = HealthErrorKind.MissingFiles;
                 UpdateUiState();
                 return;
             }
@@ -2184,7 +2555,8 @@ namespace AntigravityOfficeApp
             catch (Exception ex)
             {
                 lastKnownActive = false;
-                lastHealthError = "Gagal menyalakan layanan: " + ex.Message;
+                lastHealthErrorKind = HealthErrorKind.StartFailed;
+                lastHealthErrorDetail = ex.Message;
                 UpdateUiState();
             }
         }
@@ -2192,7 +2564,8 @@ namespace AntigravityOfficeApp
         private void StopEngine(bool byUser)
         {
             userStopped = byUser;
-            lastHealthError = null;
+            lastHealthErrorKind = HealthErrorKind.None;
+            lastHealthErrorDetail = null;
 
             if (bridgeProc != null)
             {
@@ -2281,7 +2654,7 @@ namespace AntigravityOfficeApp
                 else
                 {
                     lastKnownActive = false;
-                    lastHealthError = "Layanan terhenti berulang kali. Coba klik Muat Ulang.";
+                    lastHealthErrorKind = HealthErrorKind.CrashLoop;
                     UpdateUiState();
                     return;
                 }
@@ -2302,7 +2675,7 @@ namespace AntigravityOfficeApp
             {
                 bool active = false;
                 bool agyReady = lastAgyReady;
-                string errMsg = null;
+                HealthErrorKind errKind = HealthErrorKind.None;
 
                 if (!userStopped || IsEngineProcessRunning())
                 {
@@ -2327,7 +2700,7 @@ namespace AntigravityOfficeApp
                             }
                             else
                             {
-                                errMsg = "Layanan belum merespons dengan normal.";
+                                errKind = HealthErrorKind.Unhealthy;
                             }
                         }
                     }
@@ -2335,7 +2708,7 @@ namespace AntigravityOfficeApp
                     {
                         if (!userStopped && !IsEngineProcessRunning())
                         {
-                            errMsg = "Layanan sedang tidak berjalan.";
+                            errKind = HealthErrorKind.NotRunning;
                         }
                     }
                 }
@@ -2349,7 +2722,8 @@ namespace AntigravityOfficeApp
                             healthCheckInFlight = false;
                             lastKnownActive = active;
                             lastAgyReady = agyReady;
-                            lastHealthError = errMsg;
+                            lastHealthErrorKind = errKind;
+                            lastHealthErrorDetail = null;
                             UpdateUiState();
                         }));
                     }
@@ -2373,36 +2747,40 @@ namespace AntigravityOfficeApp
             }
 
             bool procAlive = IsEngineProcessRunning();
-            bool starting = !userStopped && !lastKnownActive && procAlive && string.IsNullOrEmpty(lastHealthError);
+            bool starting = !userStopped && !lastKnownActive && procAlive && lastHealthErrorKind == HealthErrorKind.None;
 
             if (userStopped && !procAlive)
             {
-                statusHeadlineLabel.Text = "Layanan sedang dimatikan";
-                statusDescLabel.Text = "Aktifkan kembali untuk memakai asisten AI di Office";
+                statusHeadlineLabel.Text = T("Service is stopped", "Layanan sedang dimatikan");
+                statusDescLabel.Text = T(
+                    "Start the service to use Antigravity in Office",
+                    "Aktifkan kembali untuk memakai asisten AI di Office");
                 statusPill.SetAppearance(
-                    "Nonaktif",
+                    T("Stopped", "Nonaktif"),
                     Color.FromArgb(30, 38, 56),
                     Color.FromArgb(56, 70, 102),
                     Color.FromArgb(148, 163, 184),
                     Color.FromArgb(203, 213, 225));
                 googleStatusRow.SetStatus(
-                    "Asisten AI Office dalam keadaan jeda",
+                    T("Office AI assistant paused", "Asisten AI Office dalam keadaan jeda"),
                     Color.FromArgb(100, 116, 139),
                     Color.FromArgb(148, 163, 184));
 
-                toggleServiceBtn.Text = "Aktifkan Layanan";
+                toggleServiceBtn.Text = T("Start Service", "Aktifkan Layanan");
                 toggleServiceBtn.UseGradient = true;
 
-                trayToggleEngineItem.Text = "Aktifkan Layanan";
-                trayStatusItem.Text = "○ Layanan Nonaktif";
-                notifyIcon.Text = "Antigravity for Office: Nonaktif";
+                trayToggleEngineItem.Text = T("Start Service", "Aktifkan Layanan");
+                trayStatusItem.Text = T("○ Service Stopped", "○ Layanan Nonaktif");
+                notifyIcon.Text = T("Antigravity for Office: Stopped", "Antigravity for Office: Nonaktif");
             }
             else if (lastKnownActive)
             {
-                statusHeadlineLabel.Text = "Siap digunakan di Office";
-                statusDescLabel.Text = "Buka Word, Excel, atau PowerPoint lalu klik Antigravity";
+                statusHeadlineLabel.Text = T("Ready to use in Office", "Siap digunakan di Office");
+                statusDescLabel.Text = T(
+                    "Open Word, Excel, or PowerPoint and click Antigravity",
+                    "Buka Word, Excel, atau PowerPoint lalu klik Antigravity");
                 statusPill.SetAppearance(
-                    "Aktif",
+                    T("Active", "Aktif"),
                     Color.FromArgb(16, 46, 36),
                     Color.FromArgb(30, 96, 72),
                     Color.FromArgb(34, 197, 94),
@@ -2412,21 +2790,23 @@ namespace AntigravityOfficeApp
                 if (googleOk)
                 {
                     googleMsg = !string.IsNullOrEmpty(googleAccountEmail)
-                        ? ("Terhubung: " + googleAccountEmail)
-                        : "Akun Google siap digunakan";
+                        ? (T("Connected: ", "Terhubung: ") + googleAccountEmail)
+                        : T("Google account ready", "Akun Google siap digunakan");
                 }
                 else
                 {
-                    googleMsg = "Belum login akun Google";
+                    googleMsg = T("Not signed in with Google", "Belum login akun Google");
                 }
                 googleStatusRow.SetStatus(
                     googleMsg,
                     googleOk ? Color.FromArgb(34, 197, 94) : Color.FromArgb(245, 158, 11),
                     Color.FromArgb(148, 163, 184));
-                loginBtn.Text = googleOk ? "Kelola Akun Google" : "Login Akun Google";
-                trayLoginItem.Text = googleOk ? "Kelola Akun Google" : "Login Akun Google";
+                loginBtn.Text = googleOk
+                    ? T("Manage Google Account", "Kelola Akun Google")
+                    : T("Sign in to Google", "Login Akun Google");
+                trayLoginItem.Text = loginBtn.Text;
 
-                toggleServiceBtn.Text = "Matikan Layanan";
+                toggleServiceBtn.Text = T("Stop Service", "Matikan Layanan");
                 toggleServiceBtn.UseGradient = false;
                 toggleServiceBtn.FillColor = Color.FromArgb(56, 23, 34);
                 toggleServiceBtn.HoverColor = Color.FromArgb(74, 29, 44);
@@ -2434,26 +2814,26 @@ namespace AntigravityOfficeApp
                 toggleServiceBtn.BorderColor = Color.FromArgb(127, 39, 56);
                 toggleServiceBtn.TextColor = Color.FromArgb(253, 164, 175);
 
-                trayToggleEngineItem.Text = "Matikan Layanan";
-                trayStatusItem.Text = "● Aktif: Siap di Office";
-                notifyIcon.Text = "Antigravity for Office: Siap digunakan";
+                trayToggleEngineItem.Text = T("Stop Service", "Matikan Layanan");
+                trayStatusItem.Text = T("● Active: Ready in Office", "● Aktif: Siap di Office");
+                notifyIcon.Text = T("Antigravity for Office: Ready", "Antigravity for Office: Siap digunakan");
             }
             else if (starting)
             {
-                statusHeadlineLabel.Text = "Sedang menyalakan layanan...";
-                statusDescLabel.Text = "Mohon tunggu sebentar...";
+                statusHeadlineLabel.Text = T("Starting service...", "Sedang menyalakan layanan...");
+                statusDescLabel.Text = T("Please wait...", "Mohon tunggu sebentar...");
                 statusPill.SetAppearance(
-                    "Menyiapkan",
+                    T("Starting", "Menyiapkan"),
                     Color.FromArgb(46, 36, 18),
                     Color.FromArgb(107, 79, 32),
                     Color.FromArgb(245, 158, 11),
                     Color.FromArgb(253, 230, 138));
                 googleStatusRow.SetStatus(
-                    "Memeriksa koneksi ke aplikasi Office...",
+                    T("Preparing connection for Office...", "Menyiapkan koneksi untuk Office..."),
                     Color.FromArgb(245, 158, 11),
                     Color.FromArgb(148, 163, 184));
 
-                toggleServiceBtn.Text = "Matikan Layanan";
+                toggleServiceBtn.Text = T("Stop Service", "Matikan Layanan");
                 toggleServiceBtn.UseGradient = false;
                 toggleServiceBtn.FillColor = Color.FromArgb(56, 23, 34);
                 toggleServiceBtn.HoverColor = Color.FromArgb(74, 29, 44);
@@ -2461,33 +2841,36 @@ namespace AntigravityOfficeApp
                 toggleServiceBtn.BorderColor = Color.FromArgb(127, 39, 56);
                 toggleServiceBtn.TextColor = Color.FromArgb(253, 164, 175);
 
-                trayToggleEngineItem.Text = "Matikan Layanan";
-                trayStatusItem.Text = "◌ Sedang Menyalakan...";
-                notifyIcon.Text = "Antigravity for Office: Menyiapkan...";
+                trayToggleEngineItem.Text = T("Stop Service", "Matikan Layanan");
+                trayStatusItem.Text = T("◌ Starting...", "◌ Sedang Menyalakan...");
+                notifyIcon.Text = T("Antigravity for Office: Starting...", "Antigravity for Office: Menyiapkan...");
             }
             else
             {
-                statusHeadlineLabel.Text = "Layanan belum aktif";
-                statusDescLabel.Text = !string.IsNullOrEmpty(lastHealthError)
-                    ? lastHealthError
-                    : "Klik Aktifkan Layanan untuk mulai menggunakan di Office";
+                string errText = FormatHealthError();
+                statusHeadlineLabel.Text = T("Service is inactive", "Layanan belum aktif");
+                statusDescLabel.Text = !string.IsNullOrEmpty(errText)
+                    ? errText
+                    : T(
+                        "Click Start Service to begin using Antigravity in Office",
+                        "Klik Aktifkan Layanan untuk mulai menggunakan di Office");
                 statusPill.SetAppearance(
-                    "Nonaktif",
+                    T("Inactive", "Nonaktif"),
                     Color.FromArgb(48, 24, 30),
                     Color.FromArgb(115, 42, 56),
                     Color.FromArgb(239, 68, 68),
                     Color.FromArgb(252, 165, 165));
                 googleStatusRow.SetStatus(
-                    "Layanan berhenti",
+                    T("Service stopped", "Layanan berhenti"),
                     Color.FromArgb(239, 68, 68),
                     Color.FromArgb(148, 163, 184));
 
-                toggleServiceBtn.Text = "Aktifkan Layanan";
+                toggleServiceBtn.Text = T("Start Service", "Aktifkan Layanan");
                 toggleServiceBtn.UseGradient = true;
 
-                trayToggleEngineItem.Text = "Aktifkan Layanan";
-                trayStatusItem.Text = "○ Layanan Belum Aktif";
-                notifyIcon.Text = "Antigravity for Office: Nonaktif";
+                trayToggleEngineItem.Text = T("Start Service", "Aktifkan Layanan");
+                trayStatusItem.Text = T("○ Service Inactive", "○ Layanan Belum Aktif");
+                notifyIcon.Text = T("Antigravity for Office: Inactive", "Antigravity for Office: Nonaktif");
             }
         }
 
@@ -2536,7 +2919,7 @@ namespace AntigravityOfficeApp
             catch (Exception ex)
             {
                 MessageBox.Show(
-                    "Gagal mengubah pengaturan nyala otomatis: " + ex.Message,
+                    T("Unable to update auto-start setting: ", "Gagal mengubah pengaturan nyala otomatis: ") + ex.Message,
                     "Antigravity for Office",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
@@ -2584,7 +2967,7 @@ namespace AntigravityOfficeApp
                 notifyIcon.ShowBalloonTip(
                     2000,
                     "Antigravity for Office",
-                    "Layanan Antigravity sedang dimuat ulang.",
+                    T("Antigravity service is restarting.", "Layanan Antigravity sedang dimuat ulang."),
                     ToolTipIcon.Info);
             }
         }
@@ -2676,6 +3059,7 @@ namespace AntigravityOfficeApp
                 port,
                 appIcon,
                 dpiScale,
+                currentLang,
                 googleSignedIn,
                 googleAccountEmail,
                 RefreshGoogleAccountStatusAsync))
