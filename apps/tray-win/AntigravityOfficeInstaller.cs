@@ -756,6 +756,7 @@ namespace AntigravityOfficeInstallerApp
             Controls.Add(logoBox);
 
             Label title = new Label();
+            title.UseMnemonic = false;
             title.Text = "Antigravity for Office";
             title.Font = new Font("Segoe UI Semibold", 13.5F, FontStyle.Bold);
             title.ForeColor = textPrimary;
@@ -765,6 +766,7 @@ namespace AntigravityOfficeInstallerApp
             Controls.Add(title);
 
             headerSubLabel = new Label();
+            headerSubLabel.UseMnemonic = false;
             headerSubLabel.Text = subtitleText;
             headerSubLabel.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
             headerSubLabel.ForeColor = textSecondary;
@@ -807,7 +809,7 @@ namespace AntigravityOfficeInstallerApp
             int pad = S(22);
             int contentW = S(416);
 
-            BuildHeader(pad, contentW, "Setup v1.0.0 for Word, Excel & PowerPoint");
+            BuildHeader(pad, contentW, "Setup v1.0.0 for Word, Excel, and PowerPoint");
 
             RoundedCard checkCard = new RoundedCard();
             checkCard.Location = new Point(pad, S(76));
@@ -834,6 +836,7 @@ namespace AntigravityOfficeInstallerApp
             checkCard.Controls.Add(divider);
 
             locLabel = new Label();
+            locLabel.UseMnemonic = false;
             locLabel.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
             locLabel.ForeColor = textSecondary;
             locLabel.BackColor = Color.Transparent;
@@ -891,6 +894,7 @@ namespace AntigravityOfficeInstallerApp
             optCard.Controls.Add(launchCheck);
 
             statusLabel = new Label();
+            statusLabel.UseMnemonic = false;
             statusLabel.Font = new Font("Segoe UI", 8.75F, FontStyle.Regular);
             statusLabel.ForeColor = hasAgyCached ? textSecondary : Color.FromArgb(253, 230, 138);
             statusLabel.BackColor = Color.Transparent;
@@ -930,6 +934,7 @@ namespace AntigravityOfficeInstallerApp
         private CheckBox CreateOptionCheck(string text, int x, int y, int width, bool checkedDefault)
         {
             CheckBox cb = new CheckBox();
+            cb.UseMnemonic = false;
             cb.Text = text;
             cb.Checked = checkedDefault;
             cb.Location = new Point(x, y);
@@ -974,6 +979,7 @@ namespace AntigravityOfficeInstallerApp
             Controls.Add(infoCard);
 
             uninstallQuestionLabel = new Label();
+            uninstallQuestionLabel.UseMnemonic = false;
             uninstallQuestionLabel.Font = new Font("Segoe UI Semibold", 10.5F, FontStyle.Bold);
             uninstallQuestionLabel.ForeColor = textPrimary;
             uninstallQuestionLabel.BackColor = Color.Transparent;
@@ -982,6 +988,7 @@ namespace AntigravityOfficeInstallerApp
             infoCard.Controls.Add(uninstallQuestionLabel);
 
             uninstallDetailLabel = new Label();
+            uninstallDetailLabel.UseMnemonic = false;
             uninstallDetailLabel.Font = new Font("Segoe UI", 8.75F, FontStyle.Regular);
             uninstallDetailLabel.ForeColor = textSecondary;
             uninstallDetailLabel.BackColor = Color.Transparent;
@@ -990,6 +997,7 @@ namespace AntigravityOfficeInstallerApp
             infoCard.Controls.Add(uninstallDetailLabel);
 
             statusLabel = new Label();
+            statusLabel.UseMnemonic = false;
             statusLabel.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
             statusLabel.ForeColor = textSecondary;
             statusLabel.BackColor = Color.Transparent;
@@ -1042,8 +1050,8 @@ namespace AntigravityOfficeInstallerApp
                 if (headerSubLabel != null)
                 {
                     headerSubLabel.Text = T(
-                        "Setup v1.0.0 for Word, Excel & PowerPoint",
-                        "Installer v1.0.0 untuk Word, Excel & PowerPoint");
+                        "Setup v1.0.0 for Word, Excel, and PowerPoint",
+                        "Installer v1.0.0 untuk Word, Excel, dan PowerPoint");
                 }
                 if (agyRow != null)
                 {
@@ -1066,13 +1074,13 @@ namespace AntigravityOfficeInstallerApp
                 {
                     autoStartCheck.Text = T(
                         "Start automatically when Windows starts",
-                        "Aktif otomatis saat komputer menyala");
+                        "Aktif otomatis saat Windows menyala");
                 }
                 if (shortcutCheck != null)
                 {
                     shortcutCheck.Text = T(
-                        "Create Start Menu & Desktop shortcuts",
-                        "Buat shortcut di Start Menu & Desktop");
+                        "Create Start Menu and Desktop shortcuts",
+                        "Buat shortcut di Start Menu dan Desktop");
                 }
                 if (launchCheck != null)
                 {
@@ -1533,8 +1541,8 @@ namespace AntigravityOfficeInstallerApp
                     }
 
                     SetProgress(64, T(
-                        "Configuring local security & Office Add-in...",
-                        "Menyiapkan keamanan lokal & pendaftaran Add-in Office..."));
+                        "Configuring local security and Office Add-in...",
+                        "Menyiapkan keamanan lokal dan integrasi Office..."));
                     string setupScript = Path.Combine(installDir, "apps", "tray-win", "setup-windows.ps1");
                     string setupArgs = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"" +
                                        setupScript + "\" -RootDir \"" + installDir + "\" -Port 3791 -SkipLoginCheck";
@@ -1586,8 +1594,8 @@ namespace AntigravityOfficeInstallerApp
                     }
 
                     SetProgress(84, T(
-                        "Creating shortcuts & Windows app entry...",
-                        "Mendaftarkan shortcut & Apps Windows..."));
+                        "Creating shortcuts and Windows app entry...",
+                        "Membuat shortcut dan entri aplikasi Windows..."));
                     string appExe = Path.Combine(installDir, "apps", "tray-win", "AntigravityOffice.exe");
                     string icoPath = Path.Combine(installDir, "apps", "tray-win", "antigravity-office.ico");
                     string uninstallerPath = Path.Combine(installDir, "Uninstall.exe");
@@ -1648,8 +1656,8 @@ namespace AntigravityOfficeInstallerApp
                             if (langToggle != null) langToggle.Enabled = true;
                             progressBar.Value = 100;
                             statusLabel.Text = T(
-                                "Setup complete! Ready to use in Word, Excel & PowerPoint.",
-                                "Instalasi Selesai! Siap dipakai di Word, Excel & PowerPoint.");
+                                "Setup complete! Ready to use in Word, Excel, and PowerPoint.",
+                                "Instalasi selesai! Siap dipakai di Word, Excel, dan PowerPoint.");
                             statusLabel.ForeColor = Color.FromArgb(134, 239, 172);
                             primaryBtn.Text = T("Done", "Selesai");
                             primaryBtn.UseGradient = true;
@@ -1708,8 +1716,8 @@ namespace AntigravityOfficeInstallerApp
                     Thread.Sleep(250);
 
                     SetProgress(35, T(
-                        "Removing auto-start & Office Add-in settings...",
-                        "Menghapus pengaturan auto-start & pendaftaran Office..."));
+                        "Removing auto-start and Office Add-in settings...",
+                        "Menghapus pengaturan auto-start dan integrasi Office..."));
                     try
                     {
                         using (RegistryKey rk = Registry.CurrentUser.OpenSubKey(RunRegPath, true))
@@ -1755,14 +1763,14 @@ namespace AntigravityOfficeInstallerApp
                     catch { }
 
                     SetProgress(55, T(
-                        "Removing local certificates & Office cache...",
-                        "Menghapus sertifikat lokal & cache Office..."));
+                        "Removing local certificates and Office cache...",
+                        "Menghapus sertifikat lokal dan cache Office..."));
                     RemoveLocalCertificates();
                     RemoveOfficeWefCacheEntries();
 
                     SetProgress(75, T(
-                        "Removing shortcuts, settings, logs & app files...",
-                        "Menghapus shortcut, pengaturan, log & file aplikasi..."));
+                        "Removing shortcuts, settings, logs, and app files...",
+                        "Menghapus shortcut, pengaturan, log, dan file aplikasi..."));
                     string desktopLnk = Path.Combine(
                         Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                         "Antigravity for Office.lnk");

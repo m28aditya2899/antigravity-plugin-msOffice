@@ -883,6 +883,7 @@ namespace AntigravityOfficeApp
             int contentW = S(364);
 
             Label title = new Label();
+            title.UseMnemonic = false;
             title.Text = T("Google Account", "Akun Google");
             title.Font = new Font("Segoe UI Semibold", 12.5F, FontStyle.Bold);
             title.ForeColor = textPrimary;
@@ -892,6 +893,7 @@ namespace AntigravityOfficeApp
             Controls.Add(title);
 
             Label subtitle = new Label();
+            subtitle.UseMnemonic = false;
             subtitle.Text = T(
                 "Manage the Google account used for AI in Microsoft Office",
                 "Kelola akun Google untuk layanan AI di Microsoft Office");
@@ -911,6 +913,7 @@ namespace AntigravityOfficeApp
             Controls.Add(infoCard);
 
             headlineLabel = new Label();
+            headlineLabel.UseMnemonic = false;
             headlineLabel.Font = new Font("Segoe UI Semibold", 10.75F, FontStyle.Bold);
             headlineLabel.ForeColor = textPrimary;
             headlineLabel.BackColor = Color.Transparent;
@@ -920,6 +923,7 @@ namespace AntigravityOfficeApp
             infoCard.Controls.Add(headlineLabel);
 
             subLabel = new Label();
+            subLabel.UseMnemonic = false;
             subLabel.Font = new Font("Segoe UI", 8.75F, FontStyle.Regular);
             subLabel.ForeColor = textSecondary;
             subLabel.BackColor = Color.Transparent;
@@ -1079,7 +1083,7 @@ namespace AntigravityOfficeApp
                 ? currentEmail
                 : T("Active Google subscription session", "Akun Google aktif");
             statusRow.SetStatus(
-                T("Ready in Word, Excel & PowerPoint", "Siap digunakan di Word, Excel & PowerPoint"),
+                T("Ready in Word, Excel, and PowerPoint", "Siap digunakan di Word, Excel, dan PowerPoint"),
                 Color.FromArgb(34, 197, 94),
                 Color.FromArgb(148, 163, 184));
             primaryBtn.Text = T("Switch Account", "Ganti Akun");
@@ -1341,7 +1345,7 @@ namespace AntigravityOfficeApp
                                 ? email
                                 : T("Your Google account is ready in Office.", "Akun Google siap digunakan di Office.");
                             statusRow.SetStatus(
-                                T("Active for Word, Excel & PowerPoint", "Aktif untuk Word, Excel & PowerPoint"),
+                                T("Active for Word, Excel, and PowerPoint", "Aktif untuk Word, Excel, dan PowerPoint"),
                                 Color.FromArgb(34, 197, 94),
                                 Color.FromArgb(148, 163, 184));
                             primaryBtn.Text = T("Done", "Selesai");
@@ -1967,6 +1971,7 @@ namespace AntigravityOfficeApp
             Controls.Add(logoBox);
 
             Label headerTitle = new Label();
+            headerTitle.UseMnemonic = false;
             headerTitle.Text = "Antigravity for Office";
             headerTitle.Font = new Font("Segoe UI Semibold", 13.5F, FontStyle.Bold);
             headerTitle.ForeColor = textPrimary;
@@ -1976,9 +1981,10 @@ namespace AntigravityOfficeApp
             Controls.Add(headerTitle);
 
             headerSubLabel = new Label();
+            headerSubLabel.UseMnemonic = false;
             headerSubLabel.Text = T(
-                "AI Assistant for Word, Excel & PowerPoint",
-                "Asisten AI untuk Word, Excel & PowerPoint");
+                "AI for Word, Excel, and PowerPoint",
+                "AI untuk Word, Excel, dan PowerPoint");
             headerSubLabel.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
             headerSubLabel.ForeColor = textSecondary;
             headerSubLabel.BackColor = Color.Transparent;
@@ -2006,6 +2012,7 @@ namespace AntigravityOfficeApp
             Controls.Add(statusCard);
 
             statusHeadlineLabel = new Label();
+            statusHeadlineLabel.UseMnemonic = false;
             statusHeadlineLabel.Text = T("Starting service...", "Sedang menyalakan layanan...");
             statusHeadlineLabel.Font = new Font("Segoe UI Semibold", 11F, FontStyle.Bold);
             statusHeadlineLabel.ForeColor = textPrimary;
@@ -2024,6 +2031,7 @@ namespace AntigravityOfficeApp
             statusCard.Controls.Add(statusPill);
 
             statusDescLabel = new Label();
+            statusDescLabel.UseMnemonic = false;
             statusDescLabel.Text = T("Please wait...", "Mohon tunggu sebentar...");
             statusDescLabel.Font = new Font("Segoe UI", 8.75F, FontStyle.Regular);
             statusDescLabel.ForeColor = textSecondary;
@@ -2085,9 +2093,10 @@ namespace AntigravityOfficeApp
             Controls.Add(settingsCard);
 
             autoStartTitleLabel = new Label();
+            autoStartTitleLabel.UseMnemonic = false;
             autoStartTitleLabel.Text = T(
                 "Start automatically with Windows",
-                "Aktif otomatis saat komputer menyala");
+                "Aktif otomatis saat Windows menyala");
             autoStartTitleLabel.Font = new Font("Segoe UI Semibold", 9.25F, FontStyle.Bold);
             autoStartTitleLabel.ForeColor = textPrimary;
             autoStartTitleLabel.BackColor = Color.Transparent;
@@ -2097,6 +2106,7 @@ namespace AntigravityOfficeApp
             settingsCard.Controls.Add(autoStartTitleLabel);
 
             autoStartSubLabel = new Label();
+            autoStartSubLabel.UseMnemonic = false;
             autoStartSubLabel.Text = T(
                 "Runs quietly in the background without popup windows",
                 "Berjalan tenang di latar belakang tanpa jendela tambahan");
@@ -2146,6 +2156,7 @@ namespace AntigravityOfficeApp
             Controls.Add(footerLine);
 
             footerHintLabel = new Label();
+            footerHintLabel.UseMnemonic = false;
             footerHintLabel.Text = T(
                 "Stays active in the background when closed",
                 "Tetap aktif di latar belakang saat ditutup");
@@ -2286,14 +2297,14 @@ namespace AntigravityOfficeApp
             if (headerSubLabel != null)
             {
                 headerSubLabel.Text = T(
-                    "AI Assistant for Word, Excel & PowerPoint",
-                    "Asisten AI untuk Word, Excel & PowerPoint");
+                    "AI for Word, Excel, and PowerPoint",
+                    "AI untuk Word, Excel, dan PowerPoint");
             }
             if (autoStartTitleLabel != null)
             {
                 autoStartTitleLabel.Text = T(
                     "Start automatically with Windows",
-                    "Aktif otomatis saat komputer menyala");
+                    "Aktif otomatis saat Windows menyala");
             }
             if (autoStartSubLabel != null)
             {
@@ -2325,7 +2336,7 @@ namespace AntigravityOfficeApp
             }
             if (trayAutoStartItem != null)
             {
-                trayAutoStartItem.Text = T("Start automatically with Windows", "Aktif otomatis saat komputer menyala");
+                trayAutoStartItem.Text = T("Start automatically with Windows", "Aktif otomatis saat Windows menyala");
             }
             if (trayLangMenuItem != null)
             {
