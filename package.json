@@ -1,6 +1,6 @@
 {
   "name": "antigravity-office-addin",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Microsoft Office Add-in (Word, Excel, PowerPoint) powered by Google Antigravity CLI ACP subscription session",
   "license": "MIT",
@@ -33,7 +33,9 @@
     "build:sea": "node apps/bridge/scripts/build-sea.mjs",
     "build:installer": "powershell -NoProfile -ExecutionPolicy Bypass -File ./apps/tray-win/build-installer.ps1",
     "typecheck": "npm run typecheck --workspace=@antigravity-office/shared && npm run typecheck --workspace=@antigravity-office/bridge && npm run typecheck --workspace=@antigravity-office/addin",
-    "test": "vitest run"
+    "test": "vitest run",
+    "version:sync": "node scripts/sync-version.mjs",
+    "version:check": "node scripts/sync-version.mjs --check"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

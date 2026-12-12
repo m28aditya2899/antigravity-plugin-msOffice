@@ -4,6 +4,18 @@ Semua perubahan penting pada proyek **Antigravity for Microsoft Office** dicatat
 
 Format mengacu pada [Keep a Changelog](https://keepachangelog.com/id/1.0.0/) dan menggunakan [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-12
+
+### Ditambahkan
+- **Native Office COM Add-in + WebView2** (`apps/office-com` & `ComWebViewOfficeAdapter`): Tombol **Antigravity** menempel permanen di tab **Home** Ribbon pada Word, Excel, dan PowerPoint tanpa menu *Developer Add-ins*.
+- **Centralized Versioning (`1.1.0`)**: Sinkronisasi versi terpusat dari root [`package.json`](package.json) via [`sync-version.mjs`](scripts/sync-version.mjs) dan pengecekan otomatis di CI (`npm run version:check`).
+- **Auto-Update Opsional & Tombol Check for Updates**: Kartu pembaruan pada aplikasi desktop [`AntigravityOffice.cs`](apps/tray-win/AntigravityOffice.cs) dan menu System Tray dilengkapi verifikasi SHA-256 serta dukungan `--auto-update` pada installer.
+- **Custom Install Folder & Node.js SEA**: Dukungan pemilihan lokasi instalasi khusus di [`AntigravityOfficeInstaller.cs`](apps/tray-win/AntigravityOfficeInstaller.cs) serta pembundelan engine mandiri `AntigravityBridge.exe` tanpa kewajiban instal Node.js.
+
+### Diperbaiki
+- Penonaktifan dialog konfirmasi `DisplayAlerts` dan `ScreenUpdating` selama eksekusi batch COM Excel, Word, dan PowerPoint agar aksi *merge cell* serta perubahan langsung tidak terhenti oleh popup Office.
+- Penghapusan karakter `&` yang tertelan WinForms (`UseMnemonic = false`) dan penyempurnaan teks dwibahasa EN/ID.
+
 ## [1.0.0] - 2026-12-12
 
 ### Ditambahkan

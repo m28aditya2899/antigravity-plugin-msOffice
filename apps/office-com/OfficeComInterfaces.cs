@@ -8,8 +8,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Native Office COM Add-in and WebView2 Host for Antigravity for Microsoft Office")]
 [assembly: AssemblyProduct("Antigravity for Office")]
 [assembly: AssemblyCompany("Antigravity Office")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 [assembly: ComVisible(false)]
 
 namespace AntigravityOfficeCom

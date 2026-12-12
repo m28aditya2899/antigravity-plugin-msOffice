@@ -1,6 +1,6 @@
 {
   "name": "@antigravity-office/addin",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,7 +10,7 @@
     "preview": "vite preview --port 3000"
   },
   "dependencies": {
-    "@antigravity-office/shared": "1.0.0",
+    "@antigravity-office/shared": "1.1.0",
     "@fluentui/react-components": "^9.75.3",
     "@fluentui/react-icons": "^2.0.300",
     "react": "^19.1.0",

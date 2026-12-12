@@ -82,9 +82,11 @@ $compileArgs = @(
   '/utf8output',
   "/win32icon:$icoPath",
   '/reference:System.dll',
+  '/reference:System.Core.dll',
   '/reference:System.Drawing.dll',
   '/reference:System.Windows.Forms.dll',
   '/reference:System.Management.dll',
+  '/reference:System.Web.Extensions.dll',
   "/out:$exePath",
   $csPath
 )

@@ -16,6 +16,7 @@ import type {
   ServerWsMessage,
 } from '@antigravity-office/shared';
 import {
+  APP_VERSION,
   isAllowedLocalOrigin,
   wrapLinkedOfficeContext,
   wrapUntrustedOfficeContext,
@@ -632,7 +633,7 @@ export async function startBridgeServer(opts?: {
       const addr = server.address() as { port: number } | null;
       const health: HealthResponse = {
         ok: true,
-        version: '1.0.0',
+        version: APP_VERSION,
         protocolVersion: 1,
         port: addr?.port ?? targetPort,
         tlsEnabled: Boolean(tlsMaterials),

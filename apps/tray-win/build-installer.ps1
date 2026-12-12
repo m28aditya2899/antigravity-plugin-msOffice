@@ -1,9 +1,18 @@
 param(
   [string]$RootDir = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
-  [string]$Version = '1.0.0'
+  [string]$Version = ''
 )
 
 $ErrorActionPreference = 'Stop'
+
+if ([string]::IsNullOrWhiteSpace($Version)) {
+  $rootPkg = Get-Content (Join-Path $RootDir 'package.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+  $Version = [string]$rootPkg.version
+}
+$Version = $Version.TrimStart('v').Trim()
+if ([string]::IsNullOrWhiteSpace($Version)) {
+  throw 'Versi aplikasi tidak ditemukan pada package.json.'
+}
 
 $trayDir = $PSScriptRoot
 $outputDir = Join-Path $RootDir 'Output'

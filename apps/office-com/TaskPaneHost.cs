@@ -154,7 +154,7 @@ namespace AntigravityOfficeCom
                 "window.__ANTIGRAVITY_COM_HOST__ = {" +
                 " hostApp: " + json.Serialize(hostApp) + "," +
                 " isDarkTheme: " + (isDark ? "true" : "false") + "," +
-                " version: \"1.0.0\"" +
+                " version: \"1.1.0\"" +
                 " };";
 
             core.AddScriptToExecuteOnDocumentCreatedAsync(bootstrapScript);

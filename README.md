@@ -55,9 +55,10 @@ flowchart LR
 
 ### Option 1: Download the Windows Installer (Recommended)
 
-1. Download **`AntigravityOfficeSetup-1.0.0.exe`** from [**Latest GitHub Releases**](https://github.com/m28aditya2899/antigravity-plugin-msOffice/releases/latest).
+1. Download **`AntigravityOfficeSetup-1.1.0.exe`** from [**Latest GitHub Releases**](https://github.com/m28aditya2899/antigravity-plugin-msOffice/releases/latest).
 2. Run the setup app, select your preferred language (**EN** or **ID**), and click **Install Now** (no Administrator rights needed).
 3. Open Word, Excel, or PowerPoint, go to the **Home** tab, and click **Antigravity**.
+4. **Stay Up to Date**: Use **Check for Updates** inside the **Antigravity for Office** desktop app (or tray menu), or turn on the optional **Automatic updates** toggle to check and install new versions automatically.
 
 ### Option 2: Install from Source Code
 
@@ -102,7 +103,7 @@ npm run build:sea
 # Recompile the Windows Desktop App (.NET Framework csc.exe)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\apps\tray-win\build-tray.ps1
 
-# Build standalone single-file Windows Installer (Output/AntigravityOfficeSetup-1.0.0.exe)
+# Build standalone single-file Windows Installer (Output/AntigravityOfficeSetup-1.1.0.exe)
 npm run build:installer
 ```
 

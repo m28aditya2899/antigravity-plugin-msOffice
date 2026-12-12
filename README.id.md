@@ -55,9 +55,10 @@ flowchart LR
 
 ### Opsi 1: Unduh Installer Windows (Direkomendasikan)
 
-1. Unduh **`AntigravityOfficeSetup-1.0.0.exe`** dari [**GitHub Releases Terbaru**](https://github.com/m28aditya2899/antigravity-plugin-msOffice/releases/latest).
+1. Unduh **`AntigravityOfficeSetup-1.1.0.exe`** dari [**GitHub Releases Terbaru**](https://github.com/m28aditya2899/antigravity-plugin-msOffice/releases/latest).
 2. Jalankan installer, pilih bahasa (**EN** atau **ID**), lalu klik **Pasang Sekarang** / **Install Now** (tanpa perlu hak Administrator).
 3. Buka Word, Excel, atau PowerPoint, masuk ke tab **Home**, lalu klik tombol **Antigravity**.
+4. **Pembaruan Aplikasi**: Gunakan tombol **Cek Pembaruan** / **Check for Updates** di aplikasi desktop (atau System Tray), atau aktifkan opsi **Pembaruan otomatis** / **Automatic updates** (opsional) untuk mengunduh dan memasang versi terbaru secara otomatis.
 
 ### Opsi 2: Instalasi dari Source Code
 
@@ -102,7 +103,7 @@ npm run build:sea
 # Kompilasi ulang Aplikasi Desktop Windows (.NET Framework csc.exe)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\apps\tray-win\build-tray.ps1
 
-# Bangun single-file Windows Installer (Output/AntigravityOfficeSetup-1.0.0.exe)
+# Bangun single-file Windows Installer (Output/AntigravityOfficeSetup-1.1.0.exe)
 npm run build:installer
 ```
 

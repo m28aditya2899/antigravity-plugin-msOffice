@@ -192,7 +192,9 @@ if (-not $comDllPath) {
 
 $comDllFullPath = (Resolve-Path $comDllPath).Path
 $comDllUri = 'file:///' + ($comDllFullPath -replace '\\', '/')
-$assemblyFullName = 'AntigravityOfficeComAddin, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null'
+$asmName = [System.Reflection.AssemblyName]::GetAssemblyName($comDllFullPath)
+$assemblyFullName = $asmName.FullName
+$assemblyVerStr = $asmName.Version.ToString()
 $connectClsid = '{A7B4E2D1-8F3C-4C9A-9D5E-1F2A3B4C5D01}'
 $hostClsid = '{A7B4E2D1-8F3C-4C9A-9D5E-1F2A3B4C5D02}'
 
@@ -223,7 +225,12 @@ foreach ($cls in $comClasses) {
       $inproc.SetValue('Assembly', $assemblyFullName)
       $inproc.SetValue('RuntimeVersion', 'v4.0.30319')
       $inproc.SetValue('CodeBase', $comDllUri)
-      $inprocVer = $inproc.CreateSubKey('1.0.0.0')
+      foreach ($existingSub in $inproc.GetSubKeyNames()) {
+        if ($existingSub -ne $assemblyVerStr) {
+          try { $inproc.DeleteSubKeyTree($existingSub, $false) } catch {}
+        }
+      }
+      $inprocVer = $inproc.CreateSubKey($assemblyVerStr)
       $inprocVer.SetValue('Class', $cls.ClassName)
       $inprocVer.SetValue('Assembly', $assemblyFullName)
       $inprocVer.SetValue('RuntimeVersion', 'v4.0.30319')

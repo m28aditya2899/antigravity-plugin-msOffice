@@ -1,4 +1,6 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -6,12 +8,21 @@ using System.Drawing.Text;
 using System.IO;
 using System.Management;
 using System.Net;
+using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
+
+[assembly: AssemblyTitle("AntigravityOffice")]
+[assembly: AssemblyProduct("Antigravity for Office")]
+[assembly: AssemblyCompany("Antigravity Office")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace AntigravityOfficeApp
 {
@@ -47,7 +58,29 @@ namespace AntigravityOfficeApp
             return "en";
         }
 
-        public static void SaveLanguage(string lang)
+        public static bool LoadAutoUpdate()
+        {
+            try
+            {
+                string path = GetSettingsPath();
+                if (!File.Exists(path))
+                {
+                    return false;
+                }
+                string raw = File.ReadAllText(path, Encoding.UTF8);
+                Match m = Regex.Match(raw, "\"autoUpdate\"\\s*:\\s*(true|false)", RegexOptions.IgnoreCase);
+                if (m.Success)
+                {
+                    return string.Equals(m.Groups[1].Value.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            catch
+            {
+            }
+            return false;
+        }
+
+        private static void WriteSettings(string lang, bool autoUpdate)
         {
             string normalized = string.Equals(lang, "id", StringComparison.OrdinalIgnoreCase) ? "id" : "en";
             try
@@ -58,12 +91,26 @@ namespace AntigravityOfficeApp
                 {
                     Directory.CreateDirectory(dir);
                 }
-                string content = "{\r\n  \"language\": \"" + normalized + "\"\r\n}\r\n";
+                string content =
+                    "{\r\n" +
+                    "  \"language\": \"" + normalized + "\",\r\n" +
+                    "  \"autoUpdate\": " + (autoUpdate ? "true" : "false") + "\r\n" +
+                    "}\r\n";
                 File.WriteAllText(path, content, new UTF8Encoding(false));
             }
             catch
             {
             }
+        }
+
+        public static void SaveLanguage(string lang)
+        {
+            WriteSettings(lang, LoadAutoUpdate());
+        }
+
+        public static void SaveAutoUpdate(bool enabled)
+        {
+            WriteSettings(LoadLanguage(), enabled);
         }
     }
 
@@ -1586,6 +1633,9 @@ namespace AntigravityOfficeApp
             NotRunning
         }
 
+        private const string AppVersion = "1.1.0";
+        private const string ReleasesLatestApiUrl = "https://api.github.com/repos/m28aditya2899/antigravity-plugin-msOffice/releases/latest";
+
         private readonly string rootDir;
         private readonly int port;
         private readonly string bridgeEntry;
@@ -1605,6 +1655,8 @@ namespace AntigravityOfficeApp
         private ToolStripMenuItem trayRestartItem;
         private ToolStripMenuItem trayLoginItem;
         private ToolStripMenuItem trayAutoStartItem;
+        private ToolStripMenuItem trayCheckUpdateItem;
+        private ToolStripMenuItem trayAutoUpdateItem;
         private ToolStripMenuItem trayLangMenuItem;
         private ToolStripMenuItem trayLangEnItem;
         private ToolStripMenuItem trayLangIdItem;
@@ -1614,6 +1666,11 @@ namespace AntigravityOfficeApp
         private Label headerSubLabel;
         private Label autoStartTitleLabel;
         private Label autoStartSubLabel;
+        private Label updateTitleLabel;
+        private Label updateSubLabel;
+        private Label updateStatusLabel;
+        private ModernToggleSwitch autoUpdateSwitch;
+        private RoundedButton checkUpdateBtn;
         private Label footerHintLabel;
         private Label statusHeadlineLabel;
         private Label statusDescLabel;
@@ -1626,12 +1683,23 @@ namespace AntigravityOfficeApp
         private RoundedButton exitBtn;
 
         private System.Windows.Forms.Timer pollTimer;
+        private System.Windows.Forms.Timer autoUpdateTimer;
         private Process bridgeProc;
         private int externalBridgePid;
         private bool userStopped;
         private bool isExiting;
         private bool hasShownHideTip;
         private bool syncingAutoStart;
+        private bool syncingAutoUpdate;
+        private bool autoUpdateEnabled;
+        private bool updateBusy;
+        private bool updateIsAvailable;
+        private string pendingUpdateVersion;
+        private string pendingUpdateExeUrl;
+        private string pendingUpdateShaUrl;
+        private string updateProgressText;
+        private string updateErrorText;
+        private bool updateCheckedOnce;
         private bool healthCheckInFlight;
         private bool lastKnownActive;
         private bool lastAgyReady = true;
@@ -1741,6 +1809,7 @@ namespace AntigravityOfficeApp
             }
 
             this.currentLang = UserPreferences.LoadLanguage();
+            this.autoUpdateEnabled = UserPreferences.LoadAutoUpdate();
 
             DoubleBuffered = true;
             AutoScaleMode = AutoScaleMode.None;
@@ -1755,6 +1824,7 @@ namespace AntigravityOfficeApp
             }
 
             SyncAutoStartControls();
+            SyncAutoUpdateControls();
             StartShowEventListener();
             RefreshGoogleAccountStatusAsync();
 
@@ -1762,6 +1832,14 @@ namespace AntigravityOfficeApp
             pollTimer.Interval = 3000;
             pollTimer.Tick += OnPollTimerTick;
             pollTimer.Start();
+
+            autoUpdateTimer = new System.Windows.Forms.Timer();
+            autoUpdateTimer.Interval = 15000;
+            autoUpdateTimer.Tick += OnAutoUpdateTimerTick;
+            if (autoUpdateEnabled)
+            {
+                autoUpdateTimer.Start();
+            }
 
             if (ResolveBridgeExePath() == null && !File.Exists(this.bridgeEntry))
             {
@@ -1954,7 +2032,7 @@ namespace AntigravityOfficeApp
             MaximizeBox = false;
             MinimizeBox = true;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(S(436), S(432));
+            ClientSize = new Size(S(436), S(556));
 
             int pad = S(22);
             int contentW = S(392);
@@ -2135,8 +2213,87 @@ namespace AntigravityOfficeApp
             autoStartTitleLabel.Click += toggleSettingRow;
             autoStartSubLabel.Click += toggleSettingRow;
 
+            RoundedCard updateCard = new RoundedCard();
+            updateCard.Location = new Point(pad, S(336));
+            updateCard.Size = new Size(contentW, S(110));
+            updateCard.FillColor = cardDark;
+            updateCard.BorderColor = borderDark;
+            updateCard.CornerRadius = S(12);
+            Controls.Add(updateCard);
+
+            updateTitleLabel = new Label();
+            updateTitleLabel.UseMnemonic = false;
+            updateTitleLabel.Text = T("Automatic updates", "Pembaruan otomatis");
+            updateTitleLabel.Font = new Font("Segoe UI Semibold", 9.25F, FontStyle.Bold);
+            updateTitleLabel.ForeColor = textPrimary;
+            updateTitleLabel.BackColor = Color.Transparent;
+            updateTitleLabel.Location = new Point(S(16), S(10));
+            updateTitleLabel.Size = new Size(S(304), S(20));
+            updateTitleLabel.Cursor = Cursors.Hand;
+            updateCard.Controls.Add(updateTitleLabel);
+
+            updateSubLabel = new Label();
+            updateSubLabel.UseMnemonic = false;
+            updateSubLabel.Text = T(
+                "Check and install new versions automatically",
+                "Periksa dan pasang versi terbaru secara otomatis");
+            updateSubLabel.Font = new Font("Segoe UI", 8.25F, FontStyle.Regular);
+            updateSubLabel.ForeColor = textMuted;
+            updateSubLabel.BackColor = Color.Transparent;
+            updateSubLabel.Location = new Point(S(16), S(32));
+            updateSubLabel.Size = new Size(S(304), S(18));
+            updateSubLabel.Cursor = Cursors.Hand;
+            updateCard.Controls.Add(updateSubLabel);
+
+            autoUpdateSwitch = new ModernToggleSwitch();
+            autoUpdateSwitch.Location = new Point(S(330), S(18));
+            autoUpdateSwitch.Size = new Size(S(46), S(24));
+            autoUpdateSwitch.Toggled += OnAutoUpdateSwitchToggled;
+            updateCard.Controls.Add(autoUpdateSwitch);
+
+            EventHandler toggleUpdateRow = delegate
+            {
+                if (!syncingAutoUpdate)
+                {
+                    SetAutoUpdateEnabled(!autoUpdateSwitch.Checked);
+                }
+            };
+            updateTitleLabel.Click += toggleUpdateRow;
+            updateSubLabel.Click += toggleUpdateRow;
+
+            Panel updateDivider = new Panel();
+            updateDivider.Location = new Point(S(16), S(58));
+            updateDivider.Size = new Size(S(360), 1);
+            updateDivider.BackColor = Color.FromArgb(30, 41, 66);
+            updateCard.Controls.Add(updateDivider);
+
+            updateStatusLabel = new Label();
+            updateStatusLabel.UseMnemonic = false;
+            updateStatusLabel.Text = T("Version ", "Versi ") + AppVersion;
+            updateStatusLabel.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
+            updateStatusLabel.ForeColor = textSecondary;
+            updateStatusLabel.BackColor = Color.Transparent;
+            updateStatusLabel.TextAlign = ContentAlignment.MiddleLeft;
+            updateStatusLabel.Location = new Point(S(16), S(68));
+            updateStatusLabel.Size = new Size(S(214), S(28));
+            updateCard.Controls.Add(updateStatusLabel);
+
+            checkUpdateBtn = new RoundedButton();
+            checkUpdateBtn.Location = new Point(S(236), S(67));
+            checkUpdateBtn.Size = new Size(S(140), S(30));
+            checkUpdateBtn.CornerRadius = S(8);
+            checkUpdateBtn.Font = new Font("Segoe UI Semibold", 8.5F, FontStyle.Bold);
+            checkUpdateBtn.FillColor = Color.FromArgb(26, 35, 56);
+            checkUpdateBtn.HoverColor = Color.FromArgb(36, 48, 76);
+            checkUpdateBtn.PressColor = Color.FromArgb(20, 27, 44);
+            checkUpdateBtn.BorderColor = Color.FromArgb(45, 59, 92);
+            checkUpdateBtn.TextColor = textPrimary;
+            checkUpdateBtn.Text = T("Check for Updates", "Cek Pembaruan");
+            checkUpdateBtn.Click += OnCheckUpdateClick;
+            updateCard.Controls.Add(checkUpdateBtn);
+
             loginBtn = new RoundedButton();
-            loginBtn.Location = new Point(pad, S(338));
+            loginBtn.Location = new Point(pad, S(460));
             loginBtn.Size = new Size(contentW, S(38));
             loginBtn.CornerRadius = S(9);
             loginBtn.Font = new Font("Segoe UI", 9.25F, FontStyle.Regular);
@@ -2150,14 +2307,14 @@ namespace AntigravityOfficeApp
             Controls.Add(loginBtn);
 
             Panel footerLine = new Panel();
-            footerLine.Location = new Point(pad, S(388));
+            footerLine.Location = new Point(pad, S(510));
             footerLine.Size = new Size(contentW, 1);
             footerLine.BackColor = Color.FromArgb(26, 35, 56);
             Controls.Add(footerLine);
 
             footerHintLabel = new Label();
             footerHintLabel.UseMnemonic = false;
-            footerHintLabel.Text = T(
+            footerHintLabel.Text = "v" + AppVersion + " | " + T(
                 "Stays active in the background when closed",
                 "Tetap aktif di latar belakang saat ditutup");
             footerHintLabel.Font = new Font("Segoe UI", 8.25F, FontStyle.Regular);
@@ -2165,12 +2322,12 @@ namespace AntigravityOfficeApp
             footerHintLabel.BackColor = Color.Transparent;
             footerHintLabel.AutoSize = false;
             footerHintLabel.TextAlign = ContentAlignment.MiddleLeft;
-            footerHintLabel.Location = new Point(pad, S(396));
+            footerHintLabel.Location = new Point(pad, S(518));
             footerHintLabel.Size = new Size(S(296), S(28));
             Controls.Add(footerHintLabel);
 
             exitBtn = new RoundedButton();
-            exitBtn.Location = new Point(pad + contentW - S(86), S(396));
+            exitBtn.Location = new Point(pad + contentW - S(86), S(518));
             exitBtn.Size = new Size(S(86), S(28));
             exitBtn.CornerRadius = S(8);
             exitBtn.Font = new Font("Segoe UI Semibold", 8.5F, FontStyle.Bold);
@@ -2216,10 +2373,19 @@ namespace AntigravityOfficeApp
             trayLoginItem.Click += OnLoginClick;
             trayMenu.Items.Add(trayLoginItem);
 
-            trayAutoStartItem = new ToolStripMenuItem(T("Start automatically with Windows", "Aktif otomatis saat komputer menyala"));
+            trayAutoStartItem = new ToolStripMenuItem(T("Start automatically with Windows", "Aktif otomatis saat Windows menyala"));
             trayAutoStartItem.CheckOnClick = false;
             trayAutoStartItem.Click += OnTrayAutoStartClick;
             trayMenu.Items.Add(trayAutoStartItem);
+
+            trayAutoUpdateItem = new ToolStripMenuItem(T("Automatic updates", "Pembaruan otomatis"));
+            trayAutoUpdateItem.CheckOnClick = false;
+            trayAutoUpdateItem.Click += OnTrayAutoUpdateClick;
+            trayMenu.Items.Add(trayAutoUpdateItem);
+
+            trayCheckUpdateItem = new ToolStripMenuItem(T("Check for Updates", "Cek Pembaruan"));
+            trayCheckUpdateItem.Click += OnTrayCheckUpdateClick;
+            trayMenu.Items.Add(trayCheckUpdateItem);
 
             trayLangMenuItem = new ToolStripMenuItem(T("Language", "Bahasa"));
             trayLangEnItem = new ToolStripMenuItem("English");
@@ -2312,9 +2478,19 @@ namespace AntigravityOfficeApp
                     "Runs quietly in the background without popup windows",
                     "Berjalan tenang di latar belakang tanpa jendela tambahan");
             }
+            if (updateTitleLabel != null)
+            {
+                updateTitleLabel.Text = T("Automatic updates", "Pembaruan otomatis");
+            }
+            if (updateSubLabel != null)
+            {
+                updateSubLabel.Text = T(
+                    "Check and install new versions automatically",
+                    "Periksa dan pasang versi terbaru secara otomatis");
+            }
             if (footerHintLabel != null)
             {
-                footerHintLabel.Text = T(
+                footerHintLabel.Text = "v" + AppVersion + " | " + T(
                     "Stays active in the background when closed",
                     "Tetap aktif di latar belakang saat ditutup");
             }
@@ -2338,6 +2514,15 @@ namespace AntigravityOfficeApp
             {
                 trayAutoStartItem.Text = T("Start automatically with Windows", "Aktif otomatis saat Windows menyala");
             }
+            if (trayAutoUpdateItem != null)
+            {
+                trayAutoUpdateItem.Text = T("Automatic updates", "Pembaruan otomatis");
+            }
+            if (trayCheckUpdateItem != null)
+            {
+                trayCheckUpdateItem.Text = T("Check for Updates", "Cek Pembaruan");
+            }
+            RefreshUpdateCardUi();
             if (trayLangMenuItem != null)
             {
                 trayLangMenuItem.Text = T("Language", "Bahasa");
@@ -3066,6 +3251,487 @@ namespace AntigravityOfficeApp
             SetAutoStartEnabled(!trayAutoStartItem.Checked);
         }
 
+        private void SyncAutoUpdateControls()
+        {
+            syncingAutoUpdate = true;
+            try
+            {
+                autoUpdateSwitch.Checked = autoUpdateEnabled;
+                if (trayAutoUpdateItem != null)
+                {
+                    trayAutoUpdateItem.Checked = autoUpdateEnabled;
+                }
+            }
+            finally
+            {
+                syncingAutoUpdate = false;
+            }
+        }
+
+        private void SetAutoUpdateEnabled(bool enable)
+        {
+            autoUpdateEnabled = enable;
+            UserPreferences.SaveAutoUpdate(enable);
+            SyncAutoUpdateControls();
+            if (autoUpdateTimer != null)
+            {
+                autoUpdateTimer.Stop();
+                if (enable)
+                {
+                    autoUpdateTimer.Interval = 3000;
+                    autoUpdateTimer.Start();
+                }
+            }
+        }
+
+        private void OnAutoUpdateSwitchToggled(object sender, EventArgs e)
+        {
+            if (syncingAutoUpdate)
+            {
+                return;
+            }
+            SetAutoUpdateEnabled(autoUpdateSwitch.Checked);
+        }
+
+        private void OnTrayAutoUpdateClick(object sender, EventArgs e)
+        {
+            SetAutoUpdateEnabled(!autoUpdateEnabled);
+        }
+
+        private void OnTrayCheckUpdateClick(object sender, EventArgs e)
+        {
+            ShowControlPanel();
+            OnCheckUpdateClick(sender, e);
+        }
+
+        private void OnAutoUpdateTimerTick(object sender, EventArgs e)
+        {
+            if (autoUpdateTimer != null)
+            {
+                // Run subsequent background checks every 6 hours
+                autoUpdateTimer.Interval = 6 * 60 * 60 * 1000;
+            }
+            if (autoUpdateEnabled && !updateBusy && !isExiting)
+            {
+                CheckForUpdatesAsync(true);
+            }
+        }
+
+        private void OnCheckUpdateClick(object sender, EventArgs e)
+        {
+            if (updateBusy)
+            {
+                return;
+            }
+            if (updateIsAvailable && !string.IsNullOrEmpty(pendingUpdateExeUrl))
+            {
+                DownloadAndInstallUpdateAsync(false);
+                return;
+            }
+            CheckForUpdatesAsync(false);
+        }
+
+        private void RefreshUpdateCardUi()
+        {
+            if (IsDisposed || updateStatusLabel == null || checkUpdateBtn == null)
+            {
+                return;
+            }
+
+            checkUpdateBtn.Enabled = !updateBusy;
+            if (trayCheckUpdateItem != null)
+            {
+                trayCheckUpdateItem.Enabled = !updateBusy;
+            }
+
+            if (updateBusy)
+            {
+                updateStatusLabel.ForeColor = Color.FromArgb(253, 230, 138);
+                updateStatusLabel.Text = !string.IsNullOrEmpty(updateProgressText)
+                    ? updateProgressText
+                    : T("Checking...", "Memeriksa...");
+                checkUpdateBtn.UseGradient = false;
+                checkUpdateBtn.FillColor = Color.FromArgb(26, 35, 56);
+                checkUpdateBtn.BorderColor = Color.FromArgb(45, 59, 92);
+                checkUpdateBtn.TextColor = Color.FromArgb(148, 163, 184);
+                checkUpdateBtn.Text = T("Checking...", "Memeriksa...");
+                return;
+            }
+
+            if (!string.IsNullOrEmpty(updateErrorText))
+            {
+                updateStatusLabel.ForeColor = Color.FromArgb(252, 165, 165);
+                updateStatusLabel.Text = updateErrorText;
+                checkUpdateBtn.UseGradient = false;
+                checkUpdateBtn.FillColor = Color.FromArgb(26, 35, 56);
+                checkUpdateBtn.HoverColor = Color.FromArgb(36, 48, 76);
+                checkUpdateBtn.PressColor = Color.FromArgb(20, 27, 44);
+                checkUpdateBtn.BorderColor = Color.FromArgb(45, 59, 92);
+                checkUpdateBtn.TextColor = Color.FromArgb(241, 245, 249);
+                checkUpdateBtn.Text = T("Retry", "Coba Lagi");
+                return;
+            }
+
+            if (updateIsAvailable && !string.IsNullOrEmpty(pendingUpdateVersion))
+            {
+                updateStatusLabel.ForeColor = Color.FromArgb(134, 239, 172);
+                updateStatusLabel.Text = T("Update available: v", "Tersedia versi v") + pendingUpdateVersion;
+                checkUpdateBtn.UseGradient = true;
+                checkUpdateBtn.TextColor = Color.White;
+                checkUpdateBtn.Text = T("Install v", "Pasang v") + pendingUpdateVersion;
+                if (trayCheckUpdateItem != null)
+                {
+                    trayCheckUpdateItem.Text = T("Install Update v", "Pasang Pembaruan v") + pendingUpdateVersion;
+                }
+                return;
+            }
+
+            updateStatusLabel.ForeColor = Color.FromArgb(148, 163, 184);
+            updateStatusLabel.Text = updateCheckedOnce
+                ? T("Up to date (v", "Sudah terbaru (v") + AppVersion + ")"
+                : T("Version ", "Versi ") + AppVersion;
+            checkUpdateBtn.UseGradient = false;
+            checkUpdateBtn.FillColor = Color.FromArgb(26, 35, 56);
+            checkUpdateBtn.HoverColor = Color.FromArgb(36, 48, 76);
+            checkUpdateBtn.PressColor = Color.FromArgb(20, 27, 44);
+            checkUpdateBtn.BorderColor = Color.FromArgb(45, 59, 92);
+            checkUpdateBtn.TextColor = Color.FromArgb(241, 245, 249);
+            checkUpdateBtn.Text = T("Check for Updates", "Cek Pembaruan");
+            if (trayCheckUpdateItem != null)
+            {
+                trayCheckUpdateItem.Text = T("Check for Updates", "Cek Pembaruan");
+            }
+        }
+
+        private static int CompareSemVer(string candidateRaw, string currentRaw)
+        {
+            int[] a = ParseSemVerParts(candidateRaw);
+            int[] b = ParseSemVerParts(currentRaw);
+            for (int i = 0; i < 3; i++)
+            {
+                if (a[i] != b[i])
+                {
+                    return a[i].CompareTo(b[i]);
+                }
+            }
+            return 0;
+        }
+
+        private static int[] ParseSemVerParts(string raw)
+        {
+            int[] parts = new int[] { 0, 0, 0 };
+            if (string.IsNullOrEmpty(raw))
+            {
+                return parts;
+            }
+            string clean = raw.Trim();
+            if (clean.StartsWith("v", StringComparison.OrdinalIgnoreCase))
+            {
+                clean = clean.Substring(1);
+            }
+            int dashIdx = clean.IndexOf('-');
+            if (dashIdx >= 0)
+            {
+                clean = clean.Substring(0, dashIdx);
+            }
+            string[] split = clean.Split('.');
+            for (int i = 0; i < 3 && i < split.Length; i++)
+            {
+                int val;
+                if (int.TryParse(split[i], out val))
+                {
+                    parts[i] = val;
+                }
+            }
+            return parts;
+        }
+
+        private static bool IsOfficeProcessRunning()
+        {
+            string[] names = new string[] { "WINWORD", "EXCEL", "POWERPNT" };
+            for (int i = 0; i < names.Length; i++)
+            {
+                try
+                {
+                    if (Process.GetProcessesByName(names[i]).Length > 0)
+                    {
+                        return true;
+                    }
+                }
+                catch
+                {
+                }
+            }
+            return false;
+        }
+
+        private void CheckForUpdatesAsync(bool isBackgroundAuto)
+        {
+            if (updateBusy)
+            {
+                return;
+            }
+            updateBusy = true;
+            updateErrorText = null;
+            updateProgressText = isBackgroundAuto
+                ? T("Checking...", "Memeriksa...")
+                : T("Checking for updates...", "Memeriksa pembaruan...");
+            if (!isBackgroundAuto)
+            {
+                RefreshUpdateCardUi();
+            }
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string nextVer = null;
+                string exeUrl = null;
+                string shaUrl = null;
+                bool checkOk = false;
+                string errText = null;
+
+                try
+                {
+                    ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;
+                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create(ReleasesLatestApiUrl);
+                    req.Method = "GET";
+                    req.UserAgent = "AntigravityForOffice/" + AppVersion;
+                    req.Accept = "application/vnd.github+json";
+                    req.Timeout = 10000;
+
+                    using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                    using (Stream stream = resp.GetResponseStream())
+                    using (StreamReader reader = new StreamReader(stream, Encoding.UTF8))
+                    {
+                        string rawJson = reader.ReadToEnd();
+                        JavaScriptSerializer ser = new JavaScriptSerializer();
+                        Dictionary<string, object> releaseObj = ser.Deserialize<Dictionary<string, object>>(rawJson);
+                        if (releaseObj != null)
+                        {
+                            object tagObj;
+                            string tagName = releaseObj.TryGetValue("tag_name", out tagObj) && tagObj != null
+                                ? tagObj.ToString().Trim()
+                                : "";
+                            nextVer = tagName.StartsWith("v", StringComparison.OrdinalIgnoreCase)
+                                ? tagName.Substring(1)
+                                : tagName;
+
+                            object assetsObj;
+                            if (releaseObj.TryGetValue("assets", out assetsObj) && assetsObj is ArrayList)
+                            {
+                                ArrayList assets = (ArrayList)assetsObj;
+                                for (int i = 0; i < assets.Count; i++)
+                                {
+                                    Dictionary<string, object> asset = assets[i] as Dictionary<string, object>;
+                                    if (asset == null) continue;
+                                    object nameObj;
+                                    object dlObj;
+                                    string name = asset.TryGetValue("name", out nameObj) && nameObj != null ? nameObj.ToString() : "";
+                                    string dl = asset.TryGetValue("browser_download_url", out dlObj) && dlObj != null ? dlObj.ToString() : "";
+                                    if (name.StartsWith("AntigravityOfficeSetup-", StringComparison.OrdinalIgnoreCase) &&
+                                        name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        exeUrl = dl;
+                                    }
+                                    else if (string.Equals(name, "SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        shaUrl = dl;
+                                    }
+                                }
+                            }
+                            checkOk = !string.IsNullOrEmpty(nextVer);
+                        }
+                    }
+                }
+                catch
+                {
+                    errText = T("Could not check updates", "Gagal cek pembaruan");
+                }
+
+                if (isExiting || IsDisposed || !IsHandleCreated)
+                {
+                    updateBusy = false;
+                    return;
+                }
+
+                try
+                {
+                    BeginInvoke(new MethodInvoker(delegate
+                    {
+                        updateBusy = false;
+                        updateProgressText = null;
+
+                        if (!checkOk)
+                        {
+                            if (!isBackgroundAuto)
+                            {
+                                updateErrorText = errText ?? T("Could not check updates", "Gagal cek pembaruan");
+                            }
+                            RefreshUpdateCardUi();
+                            return;
+                        }
+
+                        updateCheckedOnce = true;
+                        updateErrorText = null;
+                        if (CompareSemVer(nextVer, AppVersion) > 0 && !string.IsNullOrEmpty(exeUrl))
+                        {
+                            updateIsAvailable = true;
+                            pendingUpdateVersion = nextVer;
+                            pendingUpdateExeUrl = exeUrl;
+                            pendingUpdateShaUrl = shaUrl;
+                            RefreshUpdateCardUi();
+
+                            if (isBackgroundAuto && autoUpdateEnabled)
+                            {
+                                if (!IsOfficeProcessRunning())
+                                {
+                                    DownloadAndInstallUpdateAsync(true);
+                                }
+                                else if (notifyIcon != null)
+                                {
+                                    notifyIcon.ShowBalloonTip(
+                                        4000,
+                                        "Antigravity for Office",
+                                        T(
+                                            "Version v" + nextVer + " is ready. Close Office to install updates.",
+                                            "Versi v" + nextVer + " tersedia. Tutup Office untuk memasang."),
+                                        ToolTipIcon.Info);
+                                }
+                            }
+                        }
+                        else
+                        {
+                            updateIsAvailable = false;
+                            pendingUpdateVersion = null;
+                            pendingUpdateExeUrl = null;
+                            pendingUpdateShaUrl = null;
+                            RefreshUpdateCardUi();
+                        }
+                    }));
+                }
+                catch
+                {
+                    updateBusy = false;
+                }
+            });
+        }
+
+        private void DownloadAndInstallUpdateAsync(bool silentAuto)
+        {
+            if (updateBusy || string.IsNullOrEmpty(pendingUpdateExeUrl))
+            {
+                return;
+            }
+            string targetExeUrl = pendingUpdateExeUrl;
+            string targetShaUrl = pendingUpdateShaUrl;
+            string targetVer = pendingUpdateVersion ?? "latest";
+
+            updateBusy = true;
+            updateErrorText = null;
+            updateProgressText = T("Downloading v", "Mengunduh v") + targetVer + "...";
+            RefreshUpdateCardUi();
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string tempDir = Path.Combine(Path.GetTempPath(), "AntigravityOfficeUpdate");
+                string localExe = Path.Combine(tempDir, "AntigravityOfficeSetup-" + targetVer + ".exe");
+                string errMsg = null;
+
+                try
+                {
+                    Directory.CreateDirectory(tempDir);
+                    ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;
+                    using (WebClient wc = new WebClient())
+                    {
+                        wc.Headers.Add("User-Agent", "AntigravityForOffice/" + AppVersion);
+                        wc.DownloadFile(targetExeUrl, localExe);
+
+                        if (!string.IsNullOrEmpty(targetShaUrl))
+                        {
+                            string sums = wc.DownloadString(targetShaUrl);
+                            string expectedHash = null;
+                            string[] lines = sums.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                            string expectedName = Path.GetFileName(localExe);
+                            for (int i = 0; i < lines.Length; i++)
+                            {
+                                string line = lines[i].Trim();
+                                if (line.IndexOf(expectedName, StringComparison.OrdinalIgnoreCase) >= 0)
+                                {
+                                    string[] tokens = line.Split(new char[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                                    if (tokens.Length > 0 && tokens[0].Length == 64)
+                                    {
+                                        expectedHash = tokens[0].ToLowerInvariant();
+                                        break;
+                                    }
+                                }
+                            }
+                            if (!string.IsNullOrEmpty(expectedHash))
+                            {
+                                string actualHash;
+                                using (FileStream fs = File.OpenRead(localExe))
+                                using (SHA256 sha = SHA256.Create())
+                                {
+                                    byte[] bytes = sha.ComputeHash(fs);
+                                    actualHash = BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
+                                }
+                                if (!string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    throw new InvalidOperationException("SHA-256 verification failed.");
+                                }
+                            }
+                        }
+                    }
+                }
+                catch
+                {
+                    errMsg = T("Update download failed", "Gagal mengunduh pembaruan");
+                    try { if (File.Exists(localExe)) File.Delete(localExe); } catch { }
+                }
+
+                if (isExiting || IsDisposed || !IsHandleCreated)
+                {
+                    updateBusy = false;
+                    return;
+                }
+
+                try
+                {
+                    BeginInvoke(new MethodInvoker(delegate
+                    {
+                        updateBusy = false;
+                        updateProgressText = null;
+                        if (!string.IsNullOrEmpty(errMsg))
+                        {
+                            if (!silentAuto)
+                            {
+                                updateErrorText = errMsg;
+                            }
+                            RefreshUpdateCardUi();
+                            return;
+                        }
+
+                        try
+                        {
+                            ProcessStartInfo psi = new ProcessStartInfo();
+                            psi.FileName = localExe;
+                            psi.Arguments = silentAuto ? "--auto-update" : "";
+                            psi.UseShellExecute = true;
+                            Process.Start(psi);
+                            OnExitClick(this, EventArgs.Empty);
+                        }
+                        catch
+                        {
+                            updateErrorText = T("Could not start installer", "Gagal membuka installer");
+                            RefreshUpdateCardUi();
+                        }
+                    }));
+                }
+                catch
+                {
+                    updateBusy = false;
+                }
+            });
+        }
+
         public static string QueryGoogleEmailSync(string agyExe)
         {
             try
@@ -3155,6 +3821,10 @@ namespace AntigravityOfficeApp
             if (pollTimer != null)
             {
                 pollTimer.Stop();
+            }
+            if (autoUpdateTimer != null)
+            {
+                autoUpdateTimer.Stop();
             }
             StopEngine(true);
             if (notifyIcon != null)

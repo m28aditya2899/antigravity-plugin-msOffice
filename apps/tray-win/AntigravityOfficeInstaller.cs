@@ -14,6 +14,12 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
+[assembly: AssemblyTitle("AntigravityOfficeSetup")]
+[assembly: AssemblyProduct("Antigravity for Office")]
+[assembly: AssemblyCompany("Antigravity Office")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
+
 namespace AntigravityOfficeInstallerApp
 {
     internal static class UserPreferences
@@ -48,9 +54,32 @@ namespace AntigravityOfficeInstallerApp
             return "en";
         }
 
+        public static bool LoadAutoUpdate()
+        {
+            try
+            {
+                string path = GetSettingsPath();
+                if (!File.Exists(path))
+                {
+                    return false;
+                }
+                string raw = File.ReadAllText(path, Encoding.UTF8);
+                Match m = Regex.Match(raw, "\"autoUpdate\"\\s*:\\s*(true|false)", RegexOptions.IgnoreCase);
+                if (m.Success)
+                {
+                    return string.Equals(m.Groups[1].Value.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            catch
+            {
+            }
+            return false;
+        }
+
         public static void SaveLanguage(string lang)
         {
             string normalized = string.Equals(lang, "id", StringComparison.OrdinalIgnoreCase) ? "id" : "en";
+            bool autoUpdate = LoadAutoUpdate();
             try
             {
                 string path = GetSettingsPath();
@@ -59,7 +88,11 @@ namespace AntigravityOfficeInstallerApp
                 {
                     Directory.CreateDirectory(dir);
                 }
-                string content = "{\r\n  \"language\": \"" + normalized + "\"\r\n}\r\n";
+                string content =
+                    "{\r\n" +
+                    "  \"language\": \"" + normalized + "\",\r\n" +
+                    "  \"autoUpdate\": " + (autoUpdate ? "true" : "false") + "\r\n" +
+                    "}\r\n";
                 File.WriteAllText(path, content, new UTF8Encoding(false));
             }
             catch
@@ -589,7 +622,7 @@ namespace AntigravityOfficeInstallerApp
 
         private const string PayloadResourceName = "AntigravityPayload.zip";
         private const string AppDisplayName = "Antigravity for Microsoft Office";
-        private const string AppVersion = "1.0.0";
+        private const string AppVersion = "1.1.0";
         private const string RunRegPath = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
         private const string UninstallRegPath = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\AntigravityOffice";
         private const string WefDevRegPath = "Software\\Microsoft\\Office\\16.0\\WEF\\Developer";
@@ -600,6 +633,7 @@ namespace AntigravityOfficeInstallerApp
         private const string TaskPaneHostClsid = "{A7B4E2D1-8F3C-4C9A-9D5E-1F2A3B4C5D02}";
 
         private readonly bool uninstallMode;
+        private readonly bool autoUpdateMode;
         private string installDir;
         private readonly float dpiScale = 1.0F;
         private string currentLang = "en";
@@ -642,20 +676,26 @@ namespace AntigravityOfficeInstallerApp
             Application.SetCompatibleTextRenderingDefault(false);
 
             bool isUninstall = false;
+            bool isAutoUpdate = false;
             for (int i = 0; i < args.Length; i++)
             {
                 if (string.Equals(args[i], "--uninstall", StringComparison.OrdinalIgnoreCase))
                 {
                     isUninstall = true;
                 }
+                else if (string.Equals(args[i], "--auto-update", StringComparison.OrdinalIgnoreCase))
+                {
+                    isAutoUpdate = true;
+                }
             }
 
-            Application.Run(new InstallerForm(isUninstall));
+            Application.Run(new InstallerForm(isUninstall, isAutoUpdate));
         }
 
-        public InstallerForm(bool uninstallMode)
+        public InstallerForm(bool uninstallMode, bool autoUpdateMode)
         {
             this.uninstallMode = uninstallMode;
+            this.autoUpdateMode = autoUpdateMode;
             this.installDir = ResolveInitialInstallDir(uninstallMode);
 
             using (Graphics g = Graphics.FromHwnd(IntPtr.Zero))
@@ -675,6 +715,10 @@ namespace AntigravityOfficeInstallerApp
             else
             {
                 BuildInstallUi();
+                if (autoUpdateMode)
+                {
+                    Shown += delegate { OnInstallPrimaryClick(null, EventArgs.Empty); };
+                }
             }
             ApplyLanguage();
         }
@@ -813,7 +857,7 @@ namespace AntigravityOfficeInstallerApp
             int pad = S(22);
             int contentW = S(416);
 
-            BuildHeader(pad, contentW, "Setup v1.0.0 for Word, Excel, and PowerPoint");
+            BuildHeader(pad, contentW, "Setup v" + AppVersion + " for Word, Excel, and PowerPoint");
 
             RoundedCard checkCard = new RoundedCard();
             checkCard.Location = new Point(pad, S(76));
@@ -1054,8 +1098,8 @@ namespace AntigravityOfficeInstallerApp
                 if (headerSubLabel != null)
                 {
                     headerSubLabel.Text = T(
-                        "Setup v1.0.0 for Word, Excel, and PowerPoint",
-                        "Installer v1.0.0 untuk Word, Excel, dan PowerPoint");
+                        "Setup v" + AppVersion + " for Word, Excel, and PowerPoint",
+                        "Installer v" + AppVersion + " untuk Word, Excel, dan PowerPoint");
                 }
                 if (agyRow != null)
                 {
@@ -1669,7 +1713,9 @@ namespace AntigravityOfficeInstallerApp
                         SetProgress(95, T("Starting Antigravity for Office...", "Menjalankan Antigravity for Office..."));
                         ProcessStartInfo appPsi = new ProcessStartInfo();
                         appPsi.FileName = appExe;
-                        appPsi.Arguments = "--root \"" + installDir + "\" --port 3791";
+                        appPsi.Arguments = autoUpdateMode
+                            ? "--root \"" + installDir + "\" --port 3791 --minimized"
+                            : "--root \"" + installDir + "\" --port 3791";
                         appPsi.WorkingDirectory = installDir;
                         Process.Start(appPsi);
                     }
@@ -1691,6 +1737,10 @@ namespace AntigravityOfficeInstallerApp
                             primaryBtn.Enabled = true;
                             cancelBtn.Visible = false;
                             primaryBtn.Width = cancelBtn.Right - primaryBtn.Left;
+                            if (autoUpdateMode)
+                            {
+                                Close();
+                            }
                         }));
                     }
                 }
