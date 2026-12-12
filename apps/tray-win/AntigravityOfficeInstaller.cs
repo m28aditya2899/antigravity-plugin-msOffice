@@ -7,6 +7,7 @@ using System.IO.Compression;
 using System.Management;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -592,6 +593,7 @@ namespace AntigravityOfficeInstallerApp
         private const string RunRegPath = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
         private const string UninstallRegPath = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\AntigravityOffice";
         private const string WefDevRegPath = "Software\\Microsoft\\Office\\16.0\\WEF\\Developer";
+        private const string ManifestAddinId = "e6a3c742-9c8b-4a3e-942c-6f357e1b1001";
 
         private readonly bool uninstallMode;
         private readonly string installDir;
@@ -619,6 +621,7 @@ namespace AntigravityOfficeInstallerApp
 
         private bool busy;
         private bool completed;
+        private bool scheduleInstallDirCleanup;
 
         [STAThread]
         private static void Main(string[] args)
@@ -1098,8 +1101,8 @@ namespace AntigravityOfficeInstallerApp
                 if (uninstallDetailLabel != null)
                 {
                     uninstallDetailLabel.Text = T(
-                        "App files, Office Add-in registration, auto-start, and shortcuts will be removed cleanly.",
-                        "File aplikasi, pendaftaran Add-in Office, auto-start, dan shortcut akan dihapus bersih.");
+                        "App files, settings, logs, local certificate, Office integration, auto-start, and shortcuts will be removed cleanly.",
+                        "File aplikasi, pengaturan, log, sertifikat lokal, integrasi Office, auto-start, dan shortcut akan dihapus bersih.");
                 }
                 if (statusLabel != null && !busy && !completed)
                 {
@@ -1518,8 +1521,9 @@ namespace AntigravityOfficeInstallerApp
                 {
                     SetProgress(15, T("Stopping Antigravity for Office...", "Menghentikan Antigravity for Office..."));
                     StopExistingServices();
+                    Thread.Sleep(250);
 
-                    SetProgress(40, T(
+                    SetProgress(35, T(
                         "Removing auto-start & Office Add-in settings...",
                         "Menghapus pengaturan auto-start & pendaftaran Office..."));
                     try
@@ -1544,9 +1548,15 @@ namespace AntigravityOfficeInstallerApp
                                 string[] names = wk.GetValueNames();
                                 for (int i = 0; i < names.Length; i++)
                                 {
-                                    if (names[i].IndexOf("antigravity-office-manifest.xml", StringComparison.OrdinalIgnoreCase) >= 0)
+                                    string valName = names[i] ?? "";
+                                    object valObj = wk.GetValue(valName);
+                                    string valStr = valObj != null ? valObj.ToString() : "";
+                                    if (valName.IndexOf("antigravity-office-manifest.xml", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                        valName.IndexOf(ManifestAddinId, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                        valStr.IndexOf("antigravity-office-manifest.xml", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                        valStr.IndexOf(ManifestAddinId, StringComparison.OrdinalIgnoreCase) >= 0)
                                     {
-                                        wk.DeleteValue(names[i], false);
+                                        wk.DeleteValue(valName, false);
                                     }
                                 }
                             }
@@ -1560,9 +1570,15 @@ namespace AntigravityOfficeInstallerApp
                     }
                     catch { }
 
-                    SetProgress(70, T(
-                        "Removing shortcuts & catalog files...",
-                        "Menghapus shortcut dan data katalog..."));
+                    SetProgress(55, T(
+                        "Removing local certificates & Office cache...",
+                        "Menghapus sertifikat lokal & cache Office..."));
+                    RemoveLocalCertificates();
+                    RemoveOfficeWefCacheEntries();
+
+                    SetProgress(75, T(
+                        "Removing shortcuts, settings, logs & app files...",
+                        "Menghapus shortcut, pengaturan, log & file aplikasi..."));
                     string desktopLnk = Path.Combine(
                         Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                         "Antigravity for Office.lnk");
@@ -1573,22 +1589,13 @@ namespace AntigravityOfficeInstallerApp
                         "Antigravity for Office");
                     try { if (Directory.Exists(startMenuDir)) Directory.Delete(startMenuDir, true); } catch { }
 
-                    string catalogDir = Path.Combine(
+                    string appDataDir = Path.Combine(
                         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                        "AntigravityOffice",
-                        "catalog");
-                    try { if (Directory.Exists(catalogDir)) Directory.Delete(catalogDir, true); } catch { }
+                        "AntigravityOffice");
+                    try { if (Directory.Exists(appDataDir)) Directory.Delete(appDataDir, true); } catch { }
 
-                    if (Directory.Exists(installDir))
-                    {
-                        ProcessStartInfo delPsi = new ProcessStartInfo();
-                        delPsi.FileName = "cmd.exe";
-                        delPsi.Arguments = "/c timeout /t 2 /nobreak >nul & rmdir /s /q \"" + installDir + "\"";
-                        delPsi.UseShellExecute = false;
-                        delPsi.CreateNoWindow = true;
-                        delPsi.WindowStyle = ProcessWindowStyle.Hidden;
-                        Process.Start(delPsi);
-                    }
+                    DeleteInstallFilesExceptSelf();
+                    scheduleInstallDirCleanup = true;
 
                     if (!IsDisposed && IsHandleCreated)
                     {
@@ -1657,6 +1664,167 @@ namespace AntigravityOfficeInstallerApp
             }
             catch
             {
+            }
+        }
+
+        private void RemoveLocalCertificates()
+        {
+            try
+            {
+                X509Store myStore = new X509Store(StoreName.My, StoreLocation.CurrentUser);
+                myStore.Open(OpenFlags.ReadWrite);
+                try
+                {
+                    X509Certificate2Collection toRemove = new X509Certificate2Collection();
+                    foreach (X509Certificate2 cert in myStore.Certificates)
+                    {
+                        bool isCa = string.Equals(cert.Subject, "CN=Antigravity Office Local CA", StringComparison.OrdinalIgnoreCase);
+                        bool isLeaf = string.Equals(cert.Subject, "CN=localhost", StringComparison.OrdinalIgnoreCase) &&
+                                      string.Equals(cert.Issuer, "CN=Antigravity Office Local CA", StringComparison.OrdinalIgnoreCase);
+                        if (isCa || isLeaf)
+                        {
+                            toRemove.Add(cert);
+                        }
+                    }
+                    if (toRemove.Count > 0)
+                    {
+                        myStore.RemoveRange(toRemove);
+                    }
+                }
+                finally
+                {
+                    myStore.Close();
+                }
+            }
+            catch
+            {
+            }
+
+            try
+            {
+                X509Store rootStore = new X509Store(StoreName.Root, StoreLocation.CurrentUser);
+                rootStore.Open(OpenFlags.ReadWrite);
+                try
+                {
+                    X509Certificate2Collection toRemove = new X509Certificate2Collection();
+                    foreach (X509Certificate2 cert in rootStore.Certificates)
+                    {
+                        if (string.Equals(cert.Subject, "CN=Antigravity Office Local CA", StringComparison.OrdinalIgnoreCase))
+                        {
+                            toRemove.Add(cert);
+                        }
+                    }
+                    if (toRemove.Count > 0)
+                    {
+                        rootStore.RemoveRange(toRemove);
+                    }
+                }
+                finally
+                {
+                    rootStore.Close();
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private void RemoveOfficeWefCacheEntries()
+        {
+            try
+            {
+                string wefDir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "Microsoft",
+                    "Office",
+                    "16.0",
+                    "Wef");
+                if (!Directory.Exists(wefDir))
+                {
+                    return;
+                }
+                string[] dirs = Directory.GetDirectories(wefDir, "*", SearchOption.AllDirectories);
+                for (int i = dirs.Length - 1; i >= 0; i--)
+                {
+                    string name = Path.GetFileName(dirs[i]) ?? "";
+                    if (name.IndexOf(ManifestAddinId, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        name.IndexOf("antigravity", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        try { Directory.Delete(dirs[i], true); } catch { }
+                    }
+                }
+                string[] files = Directory.GetFiles(wefDir, "*", SearchOption.AllDirectories);
+                for (int i = 0; i < files.Length; i++)
+                {
+                    string name = Path.GetFileName(files[i]) ?? "";
+                    if (name.IndexOf(ManifestAddinId, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        name.IndexOf("antigravity", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        try { File.Delete(files[i]); } catch { }
+                    }
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private void DeleteInstallFilesExceptSelf()
+        {
+            if (!Directory.Exists(installDir))
+            {
+                return;
+            }
+            string selfPath = "";
+            try { selfPath = Path.GetFullPath(Application.ExecutablePath); } catch { }
+
+            try
+            {
+                string[] subDirs = Directory.GetDirectories(installDir);
+                for (int i = 0; i < subDirs.Length; i++)
+                {
+                    try { Directory.Delete(subDirs[i], true); } catch { }
+                }
+            }
+            catch { }
+
+            try
+            {
+                string[] files = Directory.GetFiles(installDir);
+                for (int i = 0; i < files.Length; i++)
+                {
+                    try
+                    {
+                        string full = Path.GetFullPath(files[i]);
+                        if (!string.IsNullOrEmpty(selfPath) &&
+                            string.Equals(full, selfPath, StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+                        File.Delete(files[i]);
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            base.OnFormClosed(e);
+            if (scheduleInstallDirCleanup && Directory.Exists(installDir))
+            {
+                try
+                {
+                    ProcessStartInfo delPsi = new ProcessStartInfo();
+                    delPsi.FileName = "cmd.exe";
+                    delPsi.Arguments = "/c for /l %i in (1,1,10) do (rmdir /s /q \"" + installDir + "\" 2>nul & if not exist \"" + installDir + "\" exit & ping -n 2 127.0.0.1 >nul)";
+                    delPsi.UseShellExecute = false;
+                    delPsi.CreateNoWindow = true;
+                    delPsi.WindowStyle = ProcessWindowStyle.Hidden;
+                    Process.Start(delPsi);
+                }
+                catch { }
             }
         }
 
